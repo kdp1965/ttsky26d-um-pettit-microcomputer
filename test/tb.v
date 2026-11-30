@@ -56,7 +56,7 @@ module spiflash_model (
     input  wire mosi,
     output reg  miso
 );
-  reg [7:0]  mem [0:8191];
+  reg [7:0]  mem [0:131071];
   reg [31:0] cmd;
   reg [23:0] last_addr;         // the address of the last read command
   reg [23:0] word_addr;         // the address of the last 16 bits read
@@ -67,7 +67,7 @@ module spiflash_model (
   reg [1023:0] name;
   integer k;
 
-  initial begin errors = 0; words = 0; cmds = 0; word_addr = 0; cnt = 0; miso = 1'b1; sel = -1; last_addr = 0; for (k = 0; k < 8192; k = k + 1) mem[k] = 8'hFF; end
+  initial begin errors = 0; words = 0; cmds = 0; word_addr = 0; cnt = 0; miso = 1'b1; sel = -1; last_addr = 0; for (k = 0; k < 131072; k = k + 1) mem[k] = 8'hFF; end
   always @(sel) if (sel >= 0) begin
     $sformat(name, "roms/rom_%0d.hex", sel);
     $readmemh(name, mem);
@@ -88,5 +88,5 @@ module spiflash_model (
   end
   wire [23:0] byte_addr = last_addr + ((cnt - 32) >> 3);
   always @(negedge sck) if (!csn && cnt >= 32)
-    miso <= mem[byte_addr[12:0]][7 - ((cnt - 32) & 7)];
+    miso <= mem[byte_addr[16:0]][7 - ((cnt - 32) & 7)];
 endmodule

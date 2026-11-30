@@ -3,17 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * The MicroCPU core: the logic of tt_um_pettit_microcpu (the micro tile), a
- * bit-serial 4-bit accumulator CPU, see docs/info.md.  Three differences
+ * bit-serial 4-bit accumulator CPU, see docs/info.md.  Four differences
  * from the micro tile, which has no room for them:
  *   - a clock enable, so that the computer around it can take as long as it
  *     needs to fetch a word.  It stops the core between words (ph = 0), when
  *     every register is back in place;
  *   - the reset clears every register, not only the PC;
- *   - the state is on ports instead of being multiplexed on eight pins.
+ *   - the state is on ports instead of being multiplexed on eight pins;
+ *   - the PC is 16 bits, not 12, and rotates four bits a clock, not three.
  *
  * An instruction takes four enabled clocks, the least significant bit first;
- * ui_in holds it for the four.  The word after a JMP (pend = 1) is a 12-bit
- * address, three bits a clock on ui_in[2:0], bits 2:0 first.
+ * ui_in holds it for the four.  The word after a JMP (pend = 1) is a 16-bit
+ * address, four bits a clock on ui_in[3:0], bits 3:0 first.
  */
 
 `default_nettype none
@@ -25,7 +26,7 @@ module microcpu_core (
     input  wire [7:0]  ui_in,      // the instruction, or the address bits
     output wire [1:0]  ph_o,       // the clock of the word, 0..3
     output wire        pend_o,     // the next word is a jump's address
-    output wire [11:0] pc_o,       // these are in place when ph = 0
+    output wire [15:0] pc_o,       // these are in place when ph = 0
     output wire [3:0]  a_o,
     output wire [3:0]  r0_o,
     output wire [3:0]  r1_o,
@@ -39,7 +40,7 @@ module microcpu_core (
   wire [3:0] n  = ui_in[3:0];
 
   reg  [1:0]  ph;                  // which bit this clock works on
-  reg  [11:0] pc;
+  reg  [15:0] pc;
   reg  [3:0]  a, r0, r1, r2, r3;
   reg         c, z;
   reg         k, kp;               // the carries of the ALU and of the PC increment, between clocks
@@ -108,20 +109,20 @@ module microcpu_core (
   wire cond = (sel == 3'd0) | ((sel == 3'd1) & z) | ((sel == 3'd2) & ~z) | ((sel == 3'd3) & c) | ((sel == 3'd4) & ~c)
             | (sel[2] & (sel[1] | sel[0]));                    // 5, 6, 7: CALL RET JPX
 
-  // The PC, three bits a clock: + 1, or the page branch, or the JMP address
-  wire [3:0] inc    = {1'b0, pc[2:0]} + {3'b0, first | kp};
-  wire [2:0] br_ins = (ph == 2'd0) ? n[2:0] : (ph == 2'd1) ? {pc[2:1], n[3]} : pc[2:0];
-  wire [2:0] ins    = pend ? (jt ? ui_in[2:0] : inc[2:0]) :
-                      (is_br & cond) ? br_ins : inc[2:0];
+  // The PC, 16 bits, four bits a clock: + 1, or the page branch, or the JMP address
+  wire [4:0] inc    = {1'b0, pc[3:0]} + {4'b0, first | kp};
+  wire [3:0] br_ins = first ? n : pc[3:0];
+  wire [3:0] ins    = pend ? (jt ? ui_in[3:0] : inc[3:0]) :
+                      (is_br & cond) ? br_ins : inc[3:0];
 
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
-      ph <= 2'd0; pc <= 12'd0; pend <= 1'b0; jt <= 1'b0;
+      ph <= 2'd0; pc <= 16'd0; pend <= 1'b0; jt <= 1'b0;
       a <= 4'd0; r0 <= 4'd0; r1 <= 4'd0; r2 <= 4'd0; r3 <= 4'd0;
       k <= 1'b0; kp <= 1'b0; z <= 1'b0; c <= 1'b0;
     end else if (ce) begin
       ph <= ph + 2'd1;
-      pc <= {ins, pc[11:3]};
+      pc <= {ins, pc[15:4]};
       if (last) pend <= run & is_jmp;
       a  <= a_next;
       r0 <= {wr_r & (rs == 2'd0) ? rin : r0[0], r0[3:1]};
@@ -129,7 +130,7 @@ module microcpu_core (
       r2 <= {wr_r & (rs == 2'd2) ? rin : r2[0], r2[3:1]};
       r3 <= {wr_r & (rs == 2'd3) ? rin : r3[0], r3[3:1]};
       k  <= is_shr ? (first ? a[0] : k) : co;
-      kp <= inc[3];
+      kp <= inc[4];
       z  <= z_next;
       c  <= c_next;
       if (run) jt <= cond;

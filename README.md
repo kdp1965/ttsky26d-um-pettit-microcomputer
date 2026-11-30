@@ -20,18 +20,18 @@ the pins.
 
 | | |
 |---|---|
-| CPU | 4-bit accumulator, R0 to R3, C and Z, a 12-bit PC, 35 instructions; an instruction is one bit per clock |
-| Program | 4096 words in an SPI flash on `uio` (QSPI Pmod pinout), read with command `03h` |
+| CPU | 4-bit accumulator, R0 to R3, C and Z, a 16-bit PC, 35 instructions; an instruction is one bit per clock |
+| Program | 65536 words in an SPI flash on `uio` (QSPI Pmod pinout), read with command `03h` |
 | Memory | 256 nibbles of latches, cleared by a reset |
 | Stack | 8 return addresses |
 | Ports | `IN 0`, `IN 1` = `ui_in`; `OUT 0`, `OUT 1` = `uo_out` |
-| Speed | 104 clocks a word: 96,000 words a second at 10 MHz |
+| Speed | 39 clocks a word in sequence, 105 after a jump: 95,000 to 256,000 words a second at 10 MHz |
 
 ## Files
 
 | | |
 |---|---|
-| `src/microcpu_core.v` | the core: the micro tile's logic with a clock enable and a full reset |
+| `src/microcpu_core.v` | the core: the micro tile's logic with a clock enable, a full reset and a 16-bit PC |
 | `src/tt_um_pettit_microcomputer.v` | the flash reader, the memory, the stack and the ports |
 | `tools/microcpu.py` | the assembler and the reference model |
 | `tools/mkflash.py` | a program to a flash image |

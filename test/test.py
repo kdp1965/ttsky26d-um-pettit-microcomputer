@@ -33,13 +33,13 @@ class ChipHost:
         w = self.rom[m.pc]
         if m.pend:
             if self.last == 0xF6: self.sp = (self.sp - 1) & 7; return self.stk[self.sp]
-            if self.last == 0xF7: return (m.a << 8) | m.port
+            if self.last == 0xF7: return (m.pc & 0xF000) | (m.a << 8) | m.port
             return w
         w &= 0xFF
         if w >> 4 == 0xE:
             p = w & 15
             w = 0xE0 | (self.mem[m.port] if p == 15 else self.ui & 15 if p == 0 else self.ui >> 4 if p == 1 else 0)
-        if w == 0xF5: self.stk[self.sp] = (m.pc + 2) & 0xFFF; self.sp = (self.sp + 1) & 7
+        if w == 0xF5: self.stk[self.sp] = (m.pc + 2) & 0xFFFF; self.sp = (self.sp + 1) & 7
         self.last = w
         return w
 
@@ -65,19 +65,19 @@ def kind(w):
 
 
 def random_rom(rnd, biased):
-    """4096 random words.  Biased: few page branches (a random walk dies in their loops), more jumps, calls and memory."""
-    rom = [rnd.randrange(4096) for _ in range(4096)]
+    """65536 random words.  Biased: few page branches (a random walk dies in their loops), more jumps, calls and memory."""
+    rom = [rnd.randrange(65536) for _ in range(65536)]
     if biased:
-        for i in range(4096):
+        for i in range(65536):
             x = rnd.random()
             if x < 0.12: w = 0xF0 | rnd.randrange(8)                  # a jump: the next word is its address
             elif x < 0.20: w = 0x9E | rnd.randrange(2)                # STN STM
             elif x < 0.27: w = 0xEF                                   # LDM
             elif x < 0.30: w = (10 + rnd.randrange(4)) << 4 | rnd.randrange(16)
             else: w = rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 9, 14]) << 4 | rnd.randrange(16)
-            rom[i] = (rom[i] & 0xF00) | w
+            rom[i] = (rom[i] & 0xFF00) | w
     # the start of the ROM: no branch or jump, so that the walk does not die at once
-    for i in range(24): rom[i] = (rom[i] & 0xF00) | rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14]) << 4 | (rom[i] & 15)
+    for i in range(24): rom[i] = (rom[i] & 0xFF00) | rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14]) << 4 | (rom[i] & 15)
     return rom
 
 
@@ -98,10 +98,10 @@ async def run_rom(dut, k, rom, ui, words, stop_at_halt=False):
     await ClockCycles(dut.clk, 3)
     assert dut.uio_oe.value == 0, "the bidirectional pins must be inputs in reset"
     dut.rst_n.value = 1
-    m = Model(); h = ChipHost(rom, ui); checks = 0
+    m = Model(pc_bits=16); h = ChipHost(rom, ui); checks = 0
     for i in range(words):
         await ValueChange(dut.flash.words)       # the word has been read
-        where = "rom %d word %d pc %03x" % (k, i, m.pc)
+        where = "rom %d word %d pc %04x" % (k, i, m.pc)
         assert int(dut.flash.word_addr.value) == 2 * m.pc, "%s: read at %x" % (where, int(dut.flash.word_addr.value))
         assert int(dut.uo_out.value) == (h.out[1] << 4) | h.out[0], "%s: uo_out %02x" % (where, int(dut.uo_out.value))
         checks += 2
@@ -120,7 +120,7 @@ async def run_rom(dut, k, rom, ui, words, stop_at_halt=False):
     return checks, m, h
 
 
-def pad(rom): return rom + [0xA0 | (i & 15) for i in range(len(rom), 4096)]      # HALT everywhere else
+def pad(rom): return rom + [0xA0 | (i & 15) for i in range(len(rom), 65536)]     # HALT everywhere else
 
 
 @cocotb.test()
@@ -137,6 +137,9 @@ async def test_programs(dut):
         dut._log.info("%s: %d checks, R1:R0 = %d, out = %x %x" % (n, checks, m.port, h.out[1], h.out[0]))
         total += checks
         if n == "fib": assert m.port == 233
+    words, cmds = int(dut.flash.words.value), int(dut.flash.cmds.value)
+    dut._log.info("%d words in %d read commands" % (words, cmds))
+    assert cmds < words // 2, "the flash is not read sequentially"
     dut._log.info("%d checks, 0 failures" % total)
 
 

@@ -8,29 +8,32 @@ return addresses to a host outside the chip. Here that host is on the chip too:
 
 | | |
 |---|---|
-| Program | 4096 words in an SPI flash on the bidirectional pins (the Tiny Tapeout QSPI Pmod) |
+| Program | 65536 words in an SPI flash on the bidirectional pins (the Tiny Tapeout QSPI Pmod) |
 | Memory  | 256 nibbles, addressed by R1:R0 (`LDM`, `STM`) and by R3:R2 (`STN`). A reset clears it |
 | Stack   | 8 return addresses for `CALL` and `RET`; a ninth call overwrites the oldest |
 | Inputs  | `IN 0` reads `ui_in[3:0]`, `IN 1` reads `ui_in[7:4]`; ports 2 to 14 read 0 |
 | Outputs | `OUT 0` writes `uo_out[3:0]`, `OUT 1` writes `uo_out[7:4]`; ports 2 to 9 do nothing |
 
 The CPU has a 4-bit accumulator A, four 4-bit registers R0 to R3, a carry flag C, a zero flag
-Z and a 12-bit program counter. An instruction is 8 bits, a 4-bit opcode and a 4-bit operand,
+Z and a program counter, which is 16 bits here (12 in the micro tile). An instruction is 8 bits, a 4-bit opcode and a 4-bit operand,
 and the core works through it one bit per clock in four clocks.
 
 ### A word
 
 For every word of the program the chip
 
-1. reads two bytes at flash address 2 x PC with the read command `03h` (96 clocks; SCK is the
-   clock divided by two). The first byte is the high one: an instruction is the low 8 bits of
-   the word, and the word after a jump is a 12-bit address;
+1. reads two bytes at flash address 2 x PC (SCK is the clock divided by two). The first byte
+   is the high one: an instruction is the low 8 bits of the word, and the word after a jump is
+   a 16-bit address. The flash stays selected, so while the program runs straight on this is
+   only the 16 bits; after a branch or jump that is taken the chip starts a new read, with the
+   command `03h` and a 24-bit address;
 2. gives the core the instruction and four clocks. For `IN` and `LDM` the operand is replaced by
-   the port or the memory nibble; after `RET` the address comes from the stack, after `JPX`
-   from A:R1:R0;
+   the port or the memory nibble; after `RET` the address comes from the stack, and after `JPX`
+   it is A:R1:R0 in the 4096 words the `JPX` is in;
 3. for `OUT` sets the output pins, and for `STM` and `STN` writes the memory (four more clocks).
 
-That is 104 clocks a word: about 96,000 words a second with a 10 MHz clock.
+A word takes 39 clocks when it follows the one before and 105 after a jump: between 95,000
+and 256,000 words a second with a 10 MHz clock.
 
 After a reset the chip first clears the memory (1024 clocks) and then starts at address 0 with
 every register and flag cleared.
@@ -73,16 +76,16 @@ every register and flag cleared.
 | F      | 0 to 4 | JMP, JZ, JNZ, JC, JNC | PC = the next word, on a condition |  |
 | F      | 0101   | CALL        | the same, and the return address is kept on the stack |  |
 | F      | 0110   | RET         | PC = the address kept last |  |
-| F      | 0111   | JPX         | PC = A:R1:R0                 |       |
+| F      | 0111   | JPX         | PC[11:0] = A:R1:R0           |       |
 
 C is the carry out of an addition and the bit shifted out by a shift. After a subtraction or
 a compare it is set when there was no borrow, so `CPI n` then `BC` branches when A >= n.
 
 The branches BR, BZ, BNZ and BC go to word `n` of the 16-word page they are in; a branch to
-itself is a halt. The jumps are two words, the second the 12-bit address, and reach anywhere.
+itself is a halt. The jumps are two words, the second the 16-bit address, and reach anywhere.
 
 `tools/microcpu.py` in the repository is the assembler and a reference model of the CPU, and
-`tools/mkflash.py prog.asm prog.bin` makes the 8192-byte flash image of a program.
+`tools/mkflash.py prog.asm prog.bin` makes the flash image of a program.
 
 ## How to test
 
@@ -94,6 +97,9 @@ itself is a halt. The jumps are two words, the second the 12-bit address, and re
    about 11 steps a second, and copies `ui_in[3:0]` to `uo_out[7:4]`.
 
 Any clock up to 10 MHz works; the program runs in proportion.
+
+The assembler's `lo()`, `mid()` and `hi()` give the three low nibbles of an address, which is
+what `JPX` uses; a program above 4096 words reaches another 4096-word block with `JMP` or `CALL`.
 
 The cocotb bench in `test/` has a model of the flash. It runs the test programs of the MicroCPU
 and 60 random ROMs, and checks every word the chip reads (its address is the program counter,

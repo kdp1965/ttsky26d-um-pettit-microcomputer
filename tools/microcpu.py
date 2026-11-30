@@ -20,8 +20,9 @@ constant.  Operands are numbers (0x.., 0b.., decimal), R0..R3, a label or a cons
     are the host's (class Host); the chip only ever sees A = ui_in[3:0], and
     does nothing for OUT, STM and STN.
 
-The ROM is a list of 12-bit words: an instruction is the low 8 bits, the word
-after a jump is an address.
+The ROM is a list of words: an instruction is the low 8 bits, the word after
+a jump is an address (12 bits for the MicroCPU micro tile, 16 for the
+MicroComputer: Model(pc_bits=16)).
 """
 import re
 import sys
@@ -68,10 +69,10 @@ def assemble(text):
         elif mn == "STN": rom.append(0x9E)
         elif mn == "LDM": rom.append(0xEF)
         elif mn in BRA:
-            t = labels[arg] if arg in labels else (pc & 0xFF0) | int(arg, 0)
+            t = labels[arg] if arg in labels else (pc & ~15) | int(arg, 0)
             if t >> 4 != pc >> 4: raise ValueError("0x%03x: branch to 0x%03x, in another page: %s" % (pc, t, s))
             rom.append((BRA[mn] << 4) | (t & 15))
-        elif mn in JMP: rom += [0xF0 | JMP[mn], num(arg) & 0xFFF]
+        elif mn in JMP: rom += [0xF0 | JMP[mn], num(arg) & 0xFFFF]
         elif mn == "HALT": rom.append(0xA0 | (pc & 15))
         elif mn == "NOP": rom.append(0x30)       # ORI 0 (it does set Z from A)
         else: raise ValueError("0x%03x: %s" % (pc, s))
@@ -81,7 +82,7 @@ def assemble(text):
 class Model:
     """One step() per word (four clocks).  For an instruction the argument is ui_in; for a JMP's address word, the address."""
 
-    def __init__(self): self.pc = 0; self.a = 0; self.r = [0, 0, 0, 0]; self.c = 0; self.z = 0; self.pend = 0; self.jt = 0
+    def __init__(self, pc_bits=12): self.mask = (1 << pc_bits) - 1; self.pc = 0; self.a = 0; self.r = [0, 0, 0, 0]; self.c = 0; self.z = 0; self.pend = 0; self.jt = 0
 
     def reset(self): self.pc = 0; self.pend = 0          # the chip's reset: not the registers or flags
 
@@ -92,9 +93,9 @@ class Model:
     def port2(self): return (self.r[3] << 4) | self.r[2]
 
     def step(self, w):
-        nxt = (self.pc + 1) & 0xFFF
+        nxt = (self.pc + 1) & self.mask
         if self.pend:
-            self.pc = (w & 0xFFF) if self.jt else nxt; self.pend = 0; return
+            self.pc = (w & self.mask) if self.jt else nxt; self.pend = 0; return
         op, n = (w >> 4) & 15, w & 15; k = n & 3; f = n >> 2; a = self.a; rv = self.r[k]; c = self.c
         res = None; cn = None
         add = lambda x, y, ci: ((x + y + ci) & 15, (x + y + ci) >> 4)
@@ -119,7 +120,7 @@ class Model:
         else:
             cond = lambda i: bool((1, self.z, not self.z, self.c, not self.c, 1, 1, 1)[i])
             if op == 15: self.jt = int(cond(n & 7)); self.pend = 1
-            elif cond(op - 10): nxt = (self.pc & 0xFF0) | n
+            elif cond(op - 10): nxt = (self.pc & ~15) | n
         if res is not None:
             self.z = int(res == 0)
             if not (op == 5 or (op == 7 and f == 3) or (op == 8 and f >= 2)): self.a = res

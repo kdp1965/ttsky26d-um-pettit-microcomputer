@@ -6,11 +6,11 @@
  * tile tt_um_pettit_microcpu) with everything its host did for it, on the
  * chip:
  *
- *   program   4096 words in an SPI flash on the bidirectional pins (the
+ *   program   65536 words in an SPI flash on the bidirectional pins (the
  *             pinout of the Tiny Tapeout QSPI Pmod).  The word at address PC
  *             is the two bytes at flash address 2 * PC, the high byte first:
  *             an instruction is the low 8 bits, the word after a jump is a
- *             12-bit address.
+ *             16-bit address.
  *   memory    256 nibbles (latches), at {R1, R0} for LDM and STM and at
  *             {R3, R2} for STN.  A reset clears it.
  *   stack     8 return addresses for CALL and RET.  It wraps.
@@ -56,19 +56,19 @@ module tt_um_pettit_microcomputer (
   // ---- the core -----------------------------------------------------------
   reg  [3:0]  state;
   reg  [7:0]  uiw;              // the instruction as the core gets it
-  reg  [11:0] jaddr;            // the address, for the word after a jump
+  reg  [15:0] jaddr;            // the address, for the word after a jump
   wire [1:0]  ph;
   wire        pend;
-  wire [11:0] pc;
+  wire [15:0] pc;
   wire [3:0]  a, r0, r1, r2, r3;
   wire        c_unused, z_unused;
   wire        ce = (state == S_EX);
-  wire [2:0]  jbits = (ph == 2'd0) ? jaddr[2:0] : (ph == 2'd1) ? jaddr[5:3] :
-                      (ph == 2'd2) ? jaddr[8:6] : jaddr[11:9];
+  wire [3:0]  jbits = (ph == 2'd0) ? jaddr[3:0] : (ph == 2'd1) ? jaddr[7:4] :
+                      (ph == 2'd2) ? jaddr[11:8] : jaddr[15:12];
 
   microcpu_core u_core (
       .clk(clk), .rst_n(rst_n), .ce(ce),
-      .ui_in(pend ? {5'b0, jbits} : uiw),
+      .ui_in(pend ? {4'b0, jbits} : uiw),
       .ph_o(ph), .pend_o(pend), .pc_o(pc), .a_o(a),
       .r0_o(r0), .r1_o(r1), .r2_o(r2), .r3_o(r3), .c_o(c_unused), .z_o(z_unused)
   );
@@ -85,9 +85,9 @@ module tt_um_pettit_microcomputer (
   reg  [31:0] so;               // the command and the address, most significant bit first
   reg  [15:0] sh;               // the data
   reg  [5:0]  bcnt;
-  reg  [11:0] npc;              // the word the flash sends next, while it stays selected
+  reg  [15:0] npc;              // the word the flash sends next, while it stays selected
   wire        miso = uio_in[2];
-  wire [11:0] w = sh[11:0];     // the word, in S_DEC
+  wire [15:0] w = sh;           // the word, in S_DEC
 
   // ---- the ports ------------------------------------------------------------
   reg  [7:0] in_m, in_s;        // ui_in through two flops
@@ -97,7 +97,7 @@ module tt_um_pettit_microcomputer (
   assign uo_out = {out1, out0};
 
   // ---- the stack ------------------------------------------------------------
-  reg  [11:0] stk [0:7];
+  reg  [15:0] stk [0:7];
   reg  [2:0]  sp;               // the next free entry
   wire [2:0]  sp_m1 = sp - 3'd1;
 
@@ -112,10 +112,10 @@ module tt_um_pettit_microcomputer (
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
       state <= S_W0; clr <= 1'b1; cnt <= 8'd0; we <= 1'b0; waddr <= 8'd0; wdata <= 4'd0;
-      cs_n <= 1'b1; sck <= 1'b0; so <= 32'd0; sh <= 16'd0; bcnt <= 6'd0; npc <= 12'd0;
-      uiw <= 8'd0; jaddr <= 12'd0; was_pend <= 1'b0; last_ret <= 1'b0; last_jpx <= 1'b0;
+      cs_n <= 1'b1; sck <= 1'b0; so <= 32'd0; sh <= 16'd0; bcnt <= 6'd0; npc <= 16'd0;
+      uiw <= 8'd0; jaddr <= 16'd0; was_pend <= 1'b0; last_ret <= 1'b0; last_jpx <= 1'b0;
       out0 <= 4'd0; out1 <= 4'd0; sp <= 3'd0; in_m <= 8'd0; in_s <= 8'd0;
-      for (i = 0; i < 8; i = i + 1) stk[i] <= 12'd0;
+      for (i = 0; i < 8; i = i + 1) stk[i] <= 16'd0;
     end else begin
       in_m <= ui_in; in_s <= in_m;
       we <= (state == S_W1);
@@ -138,7 +138,7 @@ module tt_um_pettit_microcomputer (
           end else if (!cs_n) cs_n <= 1'b1;     // somewhere else: deselect for a clock, then
           else begin                            // a new read
             cs_n <= 1'b0; bcnt <= 6'd0;
-            so <= {8'h03, 11'd0, pc, 1'b0};
+            so <= {8'h03, 7'd0, pc, 1'b0};
             state <= S_SPI;
           end
         S_SPI:
@@ -146,16 +146,16 @@ module tt_um_pettit_microcomputer (
             sck <= 1'b1; sh <= {sh[14:0], miso};
           end else begin
             sck <= 1'b0; so <= {so[30:0], 1'b0}; bcnt <= bcnt + 6'd1;
-            if (bcnt == 6'd47) begin npc <= pc + 12'd1; state <= S_DEC; end
+            if (bcnt == 6'd47) begin npc <= pc + 16'd1; state <= S_DEC; end
           end
         S_DEC: begin
           was_pend <= pend;
           if (pend) begin
-            jaddr <= last_ret ? stk[sp_m1] : last_jpx ? {a, r1, r0} : w;
+            jaddr <= last_ret ? stk[sp_m1] : last_jpx ? {pc[15:12], a, r1, r0} : w;
             if (last_ret) sp <= sp_m1;
           end else begin
             uiw <= (w[7:4] == 4'hE) ? {4'hE, (n == 4'd15) ? rdata : inport} : w[7:0];
-            if (w[7:0] == 8'hF5) begin stk[sp] <= pc + 12'd2; sp <= sp + 3'd1; end
+            if (w[7:0] == 8'hF5) begin stk[sp] <= pc + 16'd2; sp <= sp + 3'd1; end
             last_ret <= (w[7:0] == 8'hF6);
             last_jpx <= (w[7:0] == 8'hF7);
           end
@@ -176,7 +176,7 @@ module tt_um_pettit_microcomputer (
   assign uio_out = {2'b11, 2'b11, sck, 1'b0, so[31], cs_n};
   assign uio_oe  = rst_n ? 8'b11111011 : 8'b00000000;
 
-  wire _unused = &{ena, uio_in[7:3], uio_in[1:0], c_unused, z_unused, sh[15:12], 1'b0};
+  wire _unused = &{ena, uio_in[7:3], uio_in[1:0], c_unused, z_unused, 1'b0};
 
 endmodule
 
