@@ -1,0 +1,7 @@
+{
+  "//": "Trial: more margin in the slew and capacitance repair, for the wide decode nets of the latch memory.",
+  "DESIGN_REPAIR_MAX_SLEW_PCT": 50,
+  "DESIGN_REPAIR_MAX_CAP_PCT": 50,
+  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 40,
+  "GRT_DESIGN_REPAIR_MAX_CAP_PCT": 40
+}

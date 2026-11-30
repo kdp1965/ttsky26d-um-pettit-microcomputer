@@ -1,0 +1,57 @@
+# Tiny Tapeout project information
+project:
+  title:        "MicroComputer (the MicroCPU with its memory, stack and ports)"      # Project title
+  author:       "Ken Pettit"      # Your name
+  discord:      "busy_courgette_50064"      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
+  description:  "A bit-serial 4-bit computer: the MicroCPU core, 256 nibbles of memory, an 8-level call stack, and its program in an SPI flash"      # One line description of what your project does
+  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
+  clock_hz:     10000000       # Clock frequency in Hz (or 0 if not applicable)
+
+  # How many tiles your design occupies? A single tile is about 167x108 uM.
+  tiles: "2x2"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2 or 8x2
+
+  # Your top module name must start with "tt_um_". Make it unique by including your github username:
+  top_module:  "tt_um_pettit_microcomputer"
+
+  # List your project's source files here.
+  # Source files must be in ./src and you must list each source file separately, one per line.
+  # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
+  source_files:
+    - "tt_um_pettit_microcomputer.v"
+    - "microcpu_core.v"
+
+# The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
+# This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
+pinout:
+  # Inputs
+  ui[0]: "IN 0 bit 0"
+  ui[1]: "IN 0 bit 1"
+  ui[2]: "IN 0 bit 2"
+  ui[3]: "IN 0 bit 3"
+  ui[4]: "IN 1 bit 0"
+  ui[5]: "IN 1 bit 1"
+  ui[6]: "IN 1 bit 2"
+  ui[7]: "IN 1 bit 3"
+
+  # Outputs
+  uo[0]: "OUT 0 bit 0"
+  uo[1]: "OUT 0 bit 1"
+  uo[2]: "OUT 0 bit 2"
+  uo[3]: "OUT 0 bit 3"
+  uo[4]: "OUT 1 bit 0"
+  uo[5]: "OUT 1 bit 1"
+  uo[6]: "OUT 1 bit 2"
+  uo[7]: "OUT 1 bit 3"
+
+  # Bidirectional pins
+  uio[0]: "flash CS (out)"
+  uio[1]: "flash MOSI (out)"
+  uio[2]: "flash MISO (in)"
+  uio[3]: "flash SCK (out)"
+  uio[4]: "high (flash WP)"
+  uio[5]: "high (flash HOLD)"
+  uio[6]: "high (QSPI Pmod RAM A select)"
+  uio[7]: "high (QSPI Pmod RAM B select)"
+
+# Do not change!
+yaml_version: 6

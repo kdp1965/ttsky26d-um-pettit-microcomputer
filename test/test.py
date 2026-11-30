@@ -1,0 +1,179 @@
+# SPDX-FileCopyrightText: © 2026 Ken Pettit
+# SPDX-License-Identifier: Apache-2.0
+"""The MicroComputer against tools/microcpu.py's model of the CPU and a model of the host that is now on the chip.
+
+Every word the chip reads from the flash is checked: its address (the PC, so every branch and jump), the output
+pins, and at RTL the registers and flags.  The programs are test/*.asm and random ROMs."""
+import collections
+import os
+import random
+import sys
+
+import cocotb
+from cocotb.clock import Clock
+from cocotb.triggers import ClockCycles, RisingEdge
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from microcpu import Model, assemble  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GL = os.environ.get("GATES") == "yes"
+N_RANDOM = int(os.environ.get("N_RANDOM", "60"))
+WORDS = int(os.environ.get("WORDS", "250"))
+
+
+class ChipHost:
+    """What the chip does for the core: the memory, the 8-entry stack that wraps, IN 0 and 1, OUT 0 and 1."""
+
+    def __init__(self, rom, ui):
+        self.rom = rom; self.mem = [0] * 256; self.out = [0, 0]; self.ui = ui
+        self.stk = [0] * 8; self.sp = 0; self.last = 0
+
+    def present(self, m):
+        w = self.rom[m.pc]
+        if m.pend:
+            if self.last == 0xF6: self.sp = (self.sp - 1) & 7; return self.stk[self.sp]
+            if self.last == 0xF7: return (m.a << 8) | m.port
+            return w
+        w &= 0xFF
+        if w >> 4 == 0xE:
+            p = w & 15
+            w = 0xE0 | (self.mem[m.port] if p == 15 else self.ui & 15 if p == 0 else self.ui >> 4 if p == 1 else 0)
+        if w == 0xF5: self.stk[self.sp] = (m.pc + 2) & 0xFFF; self.sp = (self.sp + 1) & 7
+        self.last = w
+        return w
+
+    def took(self, ui, pend, m):
+        if not pend and ui >> 4 == 9 and ui & 15 >= 4:
+            n = ui & 15
+            if n == 15: self.mem[m.port] = m.a
+            elif n == 14: self.mem[m.port2] = m.a
+            elif n == 4: self.out[0] = m.a
+            elif n == 5: self.out[1] = m.a
+
+
+COVER = collections.Counter()
+
+
+def kind(w):
+    op, n = w >> 4, w & 15
+    if op == 15: return ("JMP", "JZ", "JNZ", "JC", "JNC", "CALL", "RET", "JPX")[n & 7]
+    if op == 14: return "LDM" if n == 15 else "IN"
+    if op == 9: return "STM" if n == 15 else "STN" if n == 14 else "OUT" if n >= 4 else "shift"
+    if op >= 10: return "branch"
+    return "alu"
+
+
+def random_rom(rnd, biased):
+    """4096 random words.  Biased: few page branches (a random walk dies in their loops), more jumps, calls and memory."""
+    rom = [rnd.randrange(4096) for _ in range(4096)]
+    if biased:
+        for i in range(4096):
+            x = rnd.random()
+            if x < 0.12: w = 0xF0 | rnd.randrange(8)                  # a jump: the next word is its address
+            elif x < 0.20: w = 0x9E | rnd.randrange(2)                # STN STM
+            elif x < 0.27: w = 0xEF                                   # LDM
+            elif x < 0.30: w = (10 + rnd.randrange(4)) << 4 | rnd.randrange(16)
+            else: w = rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 9, 14]) << 4 | rnd.randrange(16)
+            rom[i] = (rom[i] & 0xF00) | w
+    # the start of the ROM: no branch or jump, so that the walk does not die at once
+    for i in range(24): rom[i] = (rom[i] & 0xF00) | rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14]) << 4 | (rom[i] & 15)
+    return rom
+
+
+def write_roms(roms):
+    os.makedirs(os.path.join(HERE, "roms"), exist_ok=True)
+    for k, rom in enumerate(roms):
+        with open(os.path.join(HERE, "roms", "rom_%d.hex" % k), "w") as f:
+            for w in rom: f.write("%02x\n%02x\n" % (w >> 8, w & 0xFF))
+
+
+async def run_rom(dut, k, rom, ui, words, stop_at_halt=False):
+    """Reset, run `words` words of ROM k and check each.  -> (checks, the model, the host model)"""
+    dut.rst_n.value = 0
+    dut.ui_in.value = ui
+    dut.flash.sel.value = -1                     # the model loads a ROM when sel changes
+    await ClockCycles(dut.clk, 1)
+    dut.flash.sel.value = k
+    await ClockCycles(dut.clk, 3)
+    assert dut.uio_oe.value == 0, "the bidirectional pins must be inputs in reset"
+    dut.rst_n.value = 1
+    m = Model(); h = ChipHost(rom, ui); checks = 0
+    for i in range(words):
+        await RisingEdge(dut.flash_csn)          # the word has been read
+        where = "rom %d word %d pc %03x" % (k, i, m.pc)
+        assert int(dut.flash.last_addr.value) == 2 * m.pc, "%s: read at %x" % (where, int(dut.flash.last_addr.value))
+        assert int(dut.uo_out.value) == (h.out[1] << 4) | h.out[0], "%s: uo_out %02x" % (where, int(dut.uo_out.value))
+        checks += 2
+        if not GL:
+            c = dut.user_project.u_core
+            got = (int(c.a.value), int(c.r0.value), int(c.r1.value), int(c.r2.value), int(c.r3.value),
+                   int(c.c.value), int(c.z.value), int(c.pend.value))
+            want = (m.a, m.r[0], m.r[1], m.r[2], m.r[3], m.c, m.z, m.pend)
+            assert got == want, "%s: A R0..R3 C Z pend %s, model %s" % (where, got, want)
+            checks += 8
+        pc, pend = m.pc, m.pend
+        ui_w = h.present(m); m.step(ui_w); h.took(ui_w, pend, m)
+        if not pend: COVER[kind(rom[pc] & 0xFF)] += 1
+        if stop_at_halt and not pend and m.pc == pc: break
+    assert int(dut.flash.errors.value) == 0, "a flash command that is not 03h"
+    return checks, m, h
+
+
+def pad(rom): return rom + [0xA0 | (i & 15) for i in range(len(rom), 4096)]      # HALT everywhere else
+
+
+@cocotb.test()
+async def test_programs(dut):
+    """The programs of the MicroCPU's own test bench."""
+    cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())
+    dut.ena.value = 1
+    names = ["fib", "mem", "call", "count", "sub", "memrw"]
+    roms = [pad(assemble(open(os.path.join(HERE, n + ".asm")).read())) for n in names]
+    write_roms(roms)
+    total = 0
+    for k, (n, rom) in enumerate(zip(names, roms)):
+        checks, m, h = await run_rom(dut, k, rom, 0x5A, 3000, stop_at_halt=True)
+        dut._log.info("%s: %d checks, R1:R0 = %d, out = %x %x" % (n, checks, m.port, h.out[1], h.out[0]))
+        total += checks
+        if n == "fib": assert m.port == 233
+    dut._log.info("%d checks, 0 failures" % total)
+
+
+@cocotb.test()
+async def test_ports(dut):
+    """IN 0, IN 1 -> OUT 1, OUT 0, with the inputs changing."""
+    cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())
+    dut.ena.value = 1
+    rom = pad(assemble("loop: IN 0\n OUT 1\n IN 1\n OUT 0\n BR loop\n"))
+    write_roms([rom])
+    dut.rst_n.value = 0; dut.flash.sel.value = -1; dut.ui_in.value = 0
+    await ClockCycles(dut.clk, 1)
+    dut.flash.sel.value = 0
+    await ClockCycles(dut.clk, 3)
+    dut.rst_n.value = 1
+    rnd = random.Random(3); checks = 0
+    for i in range(20):
+        v = rnd.randrange(256); dut.ui_in.value = v
+        for _ in range(12): await RisingEdge(dut.flash_csn)
+        assert int(dut.uo_out.value) == ((v & 15) << 4) | (v >> 4), "ui_in %02x -> uo_out %02x" % (v, int(dut.uo_out.value))
+        checks += 1
+    dut._log.info("%d checks, 0 failures" % checks)
+
+
+@cocotb.test()
+async def test_random(dut):
+    """Random ROMs: every word is something, so the walk meets every instruction with every state."""
+    cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())
+    dut.ena.value = 1
+    rnd = random.Random(1)
+    roms = [random_rom(rnd, k % 3 != 0) for k in range(N_RANDOM)]
+    write_roms(roms)
+    total = 0
+    for k, rom in enumerate(roms):
+        checks, m, h = await run_rom(dut, k, rom, rnd.randrange(256), WORDS)
+        total += checks
+    dut._log.info("instructions run: " + ", ".join("%s %d" % kv for kv in sorted(COVER.items())))
+    for name in ("JMP", "JZ", "JNZ", "JC", "JNC", "CALL", "RET", "JPX", "LDM", "STM", "STN", "IN", "OUT", "shift", "branch", "alu"):
+        assert COVER[name] >= 20, "the tests ran %s only %d times" % (name, COVER[name])
+    dut._log.info("%d ROMs, %d checks, 0 failures" % (N_RANDOM, total))

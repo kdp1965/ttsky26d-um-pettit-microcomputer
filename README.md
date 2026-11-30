@@ -1,0 +1,52 @@
+![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg)
+
+# MicroComputer
+
+A complete 4-bit computer in a Tiny Tapeout sky130 2x2 tile: the bit-serial
+[MicroCPU](https://github.com/kdp1965/ttsky26e-um-pettit-microcpu) core, which in its micro tile
+needs a host for everything but the arithmetic, together with that host: the program fetched
+from an SPI flash, 256 nibbles of memory, an 8-level call stack and input and output ports on
+the pins.
+
+- [Read the documentation for the project](docs/info.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/block_diagram_dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/block_diagram.png">
+  <img alt="Block diagram" src="docs/block_diagram.png" width="720">
+</picture>
+
+## In short
+
+| | |
+|---|---|
+| CPU | 4-bit accumulator, R0 to R3, C and Z, a 12-bit PC, 35 instructions; an instruction is one bit per clock |
+| Program | 4096 words in an SPI flash on `uio` (QSPI Pmod pinout), read with command `03h` |
+| Memory | 256 nibbles of latches, cleared by a reset |
+| Stack | 8 return addresses |
+| Ports | `IN 0`, `IN 1` = `ui_in`; `OUT 0`, `OUT 1` = `uo_out` |
+| Speed | 104 clocks a word: 96,000 words a second at 10 MHz |
+
+## Files
+
+| | |
+|---|---|
+| `src/microcpu_core.v` | the core: the micro tile's logic with a clock enable and a full reset |
+| `src/tt_um_pettit_microcomputer.v` | the flash reader, the memory, the stack and the ports |
+| `tools/microcpu.py` | the assembler and the reference model |
+| `tools/mkflash.py` | a program to a flash image |
+| `examples/blink.asm` | a counter on the outputs |
+| `test/` | the cocotb bench: the MicroCPU's test programs and 60 random ROMs, at RTL and gate level |
+| `harden/` | a local LibreLane harden: `make harden TAG=t1` |
+
+## Tests
+
+`cd test && make` (RTL) or `make GATES=yes` with the hardened netlist in
+`test/gate_level_netlist.v`. Every word the chip reads from the flash is checked against the
+model: its address, the output pins, and at RTL every register and flag.
+
+## What is Tiny Tapeout?
+
+Tiny Tapeout is an educational project that makes it easier and cheaper than ever to get
+digital and analog designs manufactured on a real chip. To learn more, visit
+https://tinytapeout.com.
