@@ -130,6 +130,7 @@ module tt_um_pettit_microcomputer (
   reg  [1:0]  io_ret;           // where to go after it: 0 set-up, 1 IN, 2 OUT
   reg  [4:0]  idx;              // the frame of the set-up
   reg  [27:0] osh;              // the outputs as last written
+
   // set-up: 0..6 the output expander's ports as outputs, 7..10 low, 11 run;
   // 12..18 the input expander's ports as inputs with pull-ups, 19 run
   wire [4:0]  idb = idx - 5'd12;
@@ -162,6 +163,7 @@ module tt_um_pettit_microcomputer (
   wire       hold   = dbg & in_s[3] & ~step_req;       // wait before the next word
   wire       halted = hold & (state == S_SPI0);
   reg  [7:0] view;
+
   always @* case (in_s[2:0])
     3'd0: view = {out1, out0};
     3'd1: view = pc[7:0];
@@ -200,28 +202,65 @@ module tt_um_pettit_microcomputer (
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
       // Start by clearing the memory: S_W0 with clr set and the row counter at 0.
-      state <= S_W0; clr <= 1'b1; cnt <= 8'd0; we <= 1'b0; waddr <= 8'd0; wdata <= 4'd0;
+      state <= S_W0;
+      clr   <= 1'b1;
+      cnt   <= 8'd0;
+      we    <= 1'b0;
+      waddr <= 8'd0;
+      wdata <= 4'd0;
+
       // The flash deselected, SCK low.
-      cs_n <= 1'b1; sck <= 1'b0; so <= 32'd0; sh <= 16'd0; bcnt <= 6'd0; npc <= 16'd0;
-      uiw <= 8'd0; jaddr <= 16'd0; was_pend <= 1'b0; last_ret <= 1'b0; last_jpx <= 1'b0;
+      cs_n     <= 1'b1;
+      sck      <= 1'b0;
+      so       <= 32'd0;
+      sh       <= 16'd0;
+      bcnt     <= 6'd0;
+      npc      <= 16'd0;
+      uiw      <= 8'd0;
+      jaddr    <= 16'd0;
+      was_pend <= 1'b0;
+      last_ret <= 1'b0;
+      last_jpx <= 1'b0;
+
       // Both output nibbles low, the stack empty (and zero, so that a RET with
       // nothing on it goes to address 0 rather than to an unknown one).
-      out0 <= 4'd0; out1 <= 4'd0; sp <= 3'd0; in_m <= 8'd0; in_s <= 8'd0;
-      for (i = 0; i < 8; i = i + 1) stk[i] <= 16'd0;
+      out0 <= 4'd0;
+      out1 <= 4'd0;
+      sp   <= 3'd0;
+      in_m <= 8'd0;
+      in_s <= 8'd0;
+      for (i = 0; i < 8; i = i + 1)
+        stk[i] <= 16'd0;
+
       // The expanders deselected; osh matches the zeros the set-up will write.
-      ioa_n <= 1'b1; iob_n <= 1'b1; io_b <= 1'b0; io_rd <= 1'b0; io_second <= 1'b0; io_ret <= 2'd0;
-      idx <= 5'd0; osh <= 28'd0; timer <= 24'd0; dbg <= 1'b0; step_d <= 1'b0; step_req <= 1'b0;
+      ioa_n     <= 1'b1;
+      iob_n     <= 1'b1;
+      io_b      <= 1'b0;
+      io_rd     <= 1'b0;
+      io_second <= 1'b0;
+      io_ret    <= 2'd0;
+      idx       <= 5'd0;
+      osh       <= 28'd0;
+      timer     <= 24'd0;
+      dbg       <= 1'b0;
+      step_d    <= 1'b0;
+      step_req  <= 1'b0;
     end else begin
       // ---- every clock, whatever the state ----
       // ui_in through two flops: the pins are not synchronous to clk.
-      in_m <= ui_in; in_s <= in_m;
+      in_m <= ui_in;
+      in_s <= in_m;
+
       // The timer counts every clock.  OUT 9 (operand 4 + 9 = 13) clears it,
       // in S_POST like the other outputs.
       timer <= ((state == S_POST) & is_out & (uiw[3:0] == 4'd13)) ? 24'd0 : timer + 24'd1;   // OUT 9
+
       // Debug: a rising edge on ui_in[4] asks for one word.  The request stays
       // until S_SPI0 starts that word, so the edge may come at any time.
       step_d <= in_s[4];
-      if (dbg & in_s[4] & ~step_d) step_req <= 1'b1;
+      if (dbg & in_s[4] & ~step_d)
+        step_req <= 1'b1;
+
       // The memory's write pulse: high for the one clock of S_W2 (it is a
       // flop, so it is set in S_W1 and seen in S_W2).
       we <= (state == S_W1);
@@ -244,17 +283,22 @@ module tt_um_pettit_microcomputer (
         end
         // S_W1: nothing but the wait; `we` is set by the line above the case.
         S_W1: state <= S_W2;
+
         // S_W2: the row's latches are open.
         S_W2: state <= S_W3;
+
         // S_W3: closed.  Clearing: the next row, or after row 255 the end of
         // the clear, which is also the moment debug mode is decided (ui_in =
         // A8h), and on to the expanders' set-up.  A store: the next word.
         S_W3: begin
           cnt <= cnt + 8'd1;
-          if (clr & (cnt != 8'd255)) state <= S_W0;
+          if (clr & (cnt != 8'd255))
+            state <= S_W0;
           else begin
-            clr <= 1'b0; state <= clr ? S_INIT : S_SPI0;
-            if (clr) dbg <= (in_s == 8'hA8);
+            clr   <= 1'b0;
+            state <= clr ? S_INIT : S_SPI0;
+            if (clr)
+              dbg <= (in_s == 8'hA8);
           end
         end
 
@@ -270,15 +314,22 @@ module tt_um_pettit_microcomputer (
         //     with the read command 03h and the 24-bit byte address 2 * pc.
         // Starting a word uses up the debug step request.
         S_SPI0:
-          if (hold) ;                           // halted by the debug port
+          if (hold)
+            ;                           // halted by the debug port
           else if (!cs_n & (pc == npc)) begin   // the flash is about to send this word
-            bcnt <= 6'd32; state <= S_SPI; step_req <= 1'b0;
-          end else if (!cs_n) cs_n <= 1'b1;     // somewhere else: deselect for a clock, then
+            bcnt     <= 6'd32;
+            state    <= S_SPI;
+            step_req <= 1'b0;
+          end else if (!cs_n)
+            cs_n <= 1'b1;     // somewhere else: deselect for a clock, then
           else begin                            // a new read
-            cs_n <= 1'b0; bcnt <= 6'd0;
-            so <= {8'h03, 7'd0, pc, 1'b0};
-            state <= S_SPI; step_req <= 1'b0;
+            cs_n     <= 1'b0;
+            bcnt     <= 6'd0;
+            so       <= {8'h03, 7'd0, pc, 1'b0};
+            state    <= S_SPI;
+            step_req <= 1'b0;
           end
+
         // S_SPI: one bit every two clocks (SCK = clk / 2, SPI mode 0).
         //   sck low:  raise it.  The flash takes MOSI on this edge, and its
         //             MISO, out since the falling edge before, is shifted
@@ -289,10 +340,16 @@ module tt_um_pettit_microcomputer (
         // word it would send if clocked again.
         S_SPI:
           if (!sck) begin
-            sck <= 1'b1; sh <= {sh[14:0], miso};
+            sck <= 1'b1;
+            sh  <= {sh[14:0], miso};
           end else begin
-            sck <= 1'b0; so <= {so[30:0], 1'b0}; bcnt <= bcnt + 6'd1;
-            if (bcnt == 6'd47) begin npc <= pc + 16'd1; state <= S_DEC; end
+            sck  <= 1'b0;
+            so   <= {so[30:0], 1'b0};
+            bcnt <= bcnt + 6'd1;
+            if (bcnt == 6'd47) begin
+              npc   <= pc + 16'd1;
+              state <= S_DEC;
+            end
           end
 
         // ---- decode ------------------------------------------------------------
@@ -313,29 +370,41 @@ module tt_um_pettit_microcomputer (
           was_pend <= pend;
           if (pend) begin
             jaddr <= last_ret ? stk[sp_m1] : last_jpx ? {pc[15:12], a, r1, r0} : w;
-            if (last_ret) sp <= sp_m1;
+            if (last_ret)
+              sp <= sp_m1;
           end else begin
             uiw <= (w[7:4] == 4'hE) ? {4'hE, (n == 4'd15) ? rdata : inport} : w[7:0];
             if (in_x) begin
               so[31:16] <= {1'b1, 7'h44 + {2'b00, ki, 2'b00}, 8'h00};   // read, address, dummy data
-              io_b <= 1'b1; io_rd <= 1'b1; io_ret <= 2'd1;              // the input expander; back to S_DEC2
+              io_b      <= 1'b1;              // the input expander; back to S_DEC2
+              io_rd     <= 1'b1;
+              io_ret    <= 2'd1;
             end
-            if (w[7:0] == 8'hF5) begin stk[sp] <= pc + 16'd2; sp <= sp + 3'd1; end
+            if (w[7:0] == 8'hF5) begin
+              stk[sp] <= pc + 16'd2;
+              sp      <= sp + 3'd1;
+            end
             last_ret <= (w[7:0] == 8'hF6);
             last_jpx <= (w[7:0] == 8'hF7);
           end
           state <= (~pend & in_x) ? S_IO0 : S_EX;
         end
+
         // S_DEC2: back from the input expander.  The second frame shifted the
         // register's eight bits into sh[7:0]; the nibble asked for is the low
         // four, and it becomes the operand of the IN.
-        S_DEC2: begin uiw[3:0] <= sh[3:0]; state <= S_EX; end
+        S_DEC2: begin
+          uiw[3:0] <= sh[3:0];
+          state    <= S_EX;
+        end
 
         // ---- run ---------------------------------------------------------------
         // S_EX: the core's clock enable is high (ce is this state) for the
         // four clocks of the word.  Its own phase counter says when the fourth
         // is under way.
-        S_EX: if (ph == 2'd3) state <= S_POST;
+        S_EX:
+          if (ph == 2'd3)
+            state <= S_POST;
 
         // ---- act on it ---------------------------------------------------------
         // S_POST: the core has finished the word and A is what the instruction
@@ -348,12 +417,19 @@ module tt_um_pettit_microcomputer (
         //   STM, STN: the memory write, S_W0.
         // Anything else: the next word.
         S_POST: begin
-          if (is_out & (uiw[3:0] == 4'd4)) out0 <= a;
-          if (is_out & (uiw[3:0] == 4'd5)) out1 <= a;
+          if (is_out & (uiw[3:0] == 4'd4))
+            out0 <= a;
+          if (is_out & (uiw[3:0] == 4'd5))
+            out1 <= a;
           if (out_x) begin
-            for (j = 0; j < 7; j = j + 1) if (ko == j) osh[4*j +: 4] <= a;
+            for (j = 0; j < 7; j = j + 1)
+              if (ko == j)
+                osh[4*j +: 4] <= a;
+
             so[31:16] <= {1'b0, 7'h44 + {2'b00, ko, 2'b00}, osh_next, a};   // write, address, two nibbles
-            io_b <= 1'b0; io_rd <= 1'b0; io_ret <= 2'd2;                    // the output expander; then the next word
+            io_b      <= 1'b0;
+            io_rd     <= 1'b0;
+            io_ret    <= 2'd2;                    // the output expander; then the next word
           end
           state <= is_store ? S_W0 : out_x ? S_IO0 : S_SPI0;
         end
@@ -364,26 +440,44 @@ module tt_um_pettit_microcomputer (
         // the input one.
         S_INIT: begin
           so[31:16] <= init_frame;
-          io_b <= (idx >= 5'd12); io_rd <= 1'b0; io_ret <= 2'd0;
-          state <= S_IO0;
+          io_b      <= (idx >= 5'd12);
+          io_rd     <= 1'b0;
+          io_ret    <= 2'd0;
+          state     <= S_IO0;
         end
+
         // S_IO0: the flash shares SCK and MOSI, so it is deselected first.
         // (The next fetch then finds it deselected and starts a new read.)
-        S_IO0: begin cs_n <= 1'b1; io_second <= 1'b0; state <= S_IO1; end
+        S_IO0: begin
+          cs_n      <= 1'b1;
+          io_second <= 1'b0;
+          state     <= S_IO1;
+        end
+
         // S_IO1: select the expander, with SCK low; the frame is in so[31:16].
         S_IO1: begin
-          if (io_b) iob_n <= 1'b0; else ioa_n <= 1'b0;
-          bcnt <= 6'd0; state <= S_IOF;
+          if (io_b)
+            iob_n <= 1'b0;
+          else
+            ioa_n <= 1'b0;
+          bcnt  <= 6'd0;
+          state <= S_IOF;
         end
+
         // S_IOF: 16 bits, clocked like S_SPI.  What comes back (only the input
         // expander's DOUT is connected, on uio[4]) is shifted into sh.
         S_IOF:
           if (!sck) begin
-            sck <= 1'b1; sh <= {sh[14:0], uio_in[4]};
+            sck <= 1'b1;
+            sh  <= {sh[14:0], uio_in[4]};
           end else begin
-            sck <= 1'b0; so <= {so[30:0], 1'b0}; bcnt <= bcnt + 6'd1;
-            if (bcnt == 6'd15) state <= S_IO2;
+            sck  <= 1'b0;
+            so   <= {so[30:0], 1'b0};
+            bcnt <= bcnt + 6'd1;
+            if (bcnt == 6'd15)
+              state <= S_IO2;
           end
+
         // S_IO2: deselect: the expander acts on the frame when its select rises.
         //   A read needs a second frame: the first only named the register, and
         //   its data comes out during the next 16 clocks, so a no-op (all
@@ -392,13 +486,17 @@ module tt_um_pettit_microcomputer (
         //   first word of the program after the last), S_DEC2 for an IN, the
         //   next word for an OUT.
         S_IO2: begin
-          ioa_n <= 1'b1; iob_n <= 1'b1;
+          ioa_n <= 1'b1;
+          iob_n <= 1'b1;
           if (io_rd & ~io_second) begin         // a no-op, and the data comes back
-            io_second <= 1'b1; so[31:16] <= 16'd0; state <= S_IO1;
+            io_second <= 1'b1;
+            so[31:16] <= 16'd0;
+            state <= S_IO1;
           end else if (io_ret == 2'd0) begin
-            idx <= idx + 5'd1;
+            idx   <= idx + 5'd1;
             state <= (idx == 5'd19) ? S_SPI0 : S_INIT;
-          end else state <= (io_ret == 2'd1) ? S_DEC2 : S_SPI0;
+          end else
+            state <= (io_ret == 2'd1) ? S_DEC2 : S_SPI0;
         end
         default: state <= S_SPI0;
       endcase

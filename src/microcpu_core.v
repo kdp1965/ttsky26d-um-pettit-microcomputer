@@ -91,12 +91,14 @@ module microcpu_core (
 
   // x: the first operand's bit.  The register for INC and DEC, otherwise A.
   wire x   = is_inc ? rb : a[0];
+
   // y: the second operand's bit.  op[2] tells CPI (5) from ADI (1), n[2] DEC
   // (10 11 rr) from INC (10 10 rr).
   wire y   = is_imm ? (op[2] ? ~nb : nb) :
              is_arr ? (sub_r ? ~rb : rb) :
              is_inc ? n[2] :
                       a[0];                                    // SHL RLC: A + A
+
   // ci0: the carry into bit 0.  For opcode 6, n[3:2] is 00 ADD, 01 ADC, 10 SUB,
   // 11 SBC: with n[2] set it is C, otherwise n[3] (0 to add, 1 to subtract).
   // For the shifts n[0] set means "through the carry" (RLC).
@@ -104,8 +106,10 @@ module microcpu_core (
              is_arr ? ((op == 4'h7) ? 1'b1 : (n[2] ? c : n[3])) :
              is_inc ? ~n[2] :
                       (n[0] & c);
+
   // ci: this clock's carry in: ci0 at bit 0, after that the carry kept in k.
   wire ci  = first ? ci0 : k;
+
   // s: the sum bit.  co: the carry out, which becomes k, and after bit 3 the C flag.
   wire s   = x ^ y ^ ci;
   wire co  = (x & y) | (ci & (x ^ y));
@@ -114,9 +118,11 @@ module microcpu_core (
   // m:  the other operand's bit: the register for opcodes 6 and 7, the constant
   //     for ANI ORI XRI (2 3 4).
   wire       m  = op[2] & op[1] ? rb : nb;
+
   // lf: which function, 0 and, 1 or, 2 xor: n[3:2] for opcode 7 (AND OR XOR r);
   //     for ANI ORI XRI the opcode less 2.
   wire [1:0] lf = (op == 4'h7) ? n[3:2] : (op[1:0] - 2'd2);    // 0 and, 1 or, 2 xor
+
   // lg: its result bit.
   wire       lg = (lf == 2'd0) ? (a[0] & m) : (lf == 2'd1) ? (a[0] | m) : (a[0] ^ m);
   wire is_lg = (op == 4'h2) | (op == 4'h3) | (op == 4'h4) | ((op == 4'h7) & (n[3:2] != 2'b11));
@@ -145,12 +151,16 @@ module microcpu_core (
   wire wr_r   = run & (is_st | is_inc);                              // ... or into register rs
   wire wr_z   = run & is_alu & ~is_st;                               // Z follows the result
   wire wr_c   = run & (is_imm | is_arr | is_sh);                     // C does too (not for logic, loads, INC, DEC)
+
   // rin: the bit that goes into the register: A's for ST, the result for INC and DEC.
   wire rin    = is_st ? a[0] : res;
+
   // a_next: A rotated one place, with the result bit instead of its own if it is written.
   wire [3:0] a_next = {wr_a ? res : a[0], a[3:1]};
+
   // z_next: "every result bit so far was 0": it starts again at the first clock.
   wire z_next = wr_z ? ((first | z) & ~res) : z;               // zero so far
+
   // c_next: changes only on the last clock: the carry out of bit 3, or for a
   // right shift the bit that dropped out (kept in k).
   wire c_next = (wr_c & last) ? (is_shr ? k : co) : c;
@@ -158,9 +168,11 @@ module microcpu_core (
   // ---- branches and jumps ------------------------------------------------------------------------
   wire is_br  = (op == 4'hA) | (op == 4'hB) | (op == 4'hC) | (op == 4'hD);   // BR BZ BNZ BC
   wire is_jmp = (op == 4'hF);                                                // JMP and its relatives
+
   // sel: the condition: the operand of a jump, or for a branch its opcode
   // (A B C D) turned into the same numbers: 0 always, 1 Z, 2 not Z, 3 C.
   wire [2:0] sel  = is_jmp ? n[2:0] : {1'b0, ~op[1], op[0]};  // A B C D -> 0 1 2 3
+
   // cond: it is true.  4 is "not C"; 5, 6 and 7 (CALL RET JPX) are always taken.
   wire cond = (sel == 3'd0) | ((sel == 3'd1) & z) | ((sel == 3'd2) & ~z) | ((sel == 3'd3) & c) | ((sel == 3'd4) & ~c)
             | (sel[2] & (sel[1] | sel[0]));                    // 5, 6, 7: CALL RET JPX
@@ -190,25 +202,31 @@ module microcpu_core (
     end else if (ce) begin
       ph <= ph + 2'd1;                           // the next bit
       pc <= {ins, pc[15:4]};                     // the PC, a nibble on
+
       // On the last clock of an instruction: the next word is an address if
       // this was a jump (never after an address word itself: run is 0 then).
-      if (last) pend <= run & is_jmp;
+      if (last)
+        pend <= run & is_jmp;
       a  <= a_next;
+
       // The four registers: each rotates, and the one named by rs takes the
       // new bit (rin) when the instruction writes a register.
       r0 <= {wr_r & (rs == 2'd0) ? rin : r0[0], r0[3:1]};
       r1 <= {wr_r & (rs == 2'd1) ? rin : r1[0], r1[3:1]};
       r2 <= {wr_r & (rs == 2'd2) ? rin : r2[0], r2[3:1]};
       r3 <= {wr_r & (rs == 2'd3) ? rin : r3[0], r3[3:1]};
+
       // k: the adder's carry for the next clock.  For a right shift it holds
       // the bit that drops out (A's bit 0 on the first clock) until the end.
       k  <= is_shr ? (first ? a[0] : k) : co;
       kp <= inc[4];                              // the PC increment's carry
       z  <= z_next;
       c  <= c_next;
+
       // jt: whether the jump is taken, decided while its instruction word is
       // here and used during the address word that follows.
-      if (run) jt <= cond;
+      if (run)
+        jt <= cond;
     end
 
   assign ph_o = ph;   assign pend_o = pend; assign pc_o = pc;
