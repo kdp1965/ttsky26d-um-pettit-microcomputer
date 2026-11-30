@@ -24,11 +24,11 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: "IN 0 bit 0"
-  ui[1]: "IN 0 bit 1"
-  ui[2]: "IN 0 bit 2"
-  ui[3]: "IN 0 bit 3"
-  ui[4]: "IN 1 bit 0"
+  ui[0]: "IN 0 bit 0 (debug: view select 0)"
+  ui[1]: "IN 0 bit 1 (debug: view select 1)"
+  ui[2]: "IN 0 bit 2 (debug: view select 2)"
+  ui[3]: "IN 0 bit 3 (debug: HALT)"
+  ui[4]: "IN 1 bit 0 (debug: STEP)"
   ui[5]: "IN 1 bit 1"
   ui[6]: "IN 1 bit 2"
   ui[7]: "IN 1 bit 3"

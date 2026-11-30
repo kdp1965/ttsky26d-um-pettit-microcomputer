@@ -59,6 +59,33 @@ more).
 A MAX7301 always drives its DOUT, which is why the input expander has its own pin instead of
 sharing the flash's MISO. The output expander's DOUT is not connected.
 
+### Debug mode
+
+If `ui_in` is `A8` (hex) at the end of the memory clear, 1024 clocks after a reset, the chip is
+in debug mode until the next reset, and `ui_in` and `uo_out` are a debug port:
+
+| Pin | |
+|---|---|
+| `ui_in[3]` | HALT: high stops the program between two words. With `A8` it starts halted, before the first word |
+| `ui_in[4]` | STEP: a rising edge while halted runs one word |
+| `ui_in[2:0]` | what `uo_out` shows |
+
+| `ui_in[2:0]` | `uo_out` |
+|---|---|
+| 0 | `OUT 1`, `OUT 0`, as without debug mode |
+| 1 | PC[7:0] |
+| 2 | PC[15:8] |
+| 3 | A in `[7:4]`, Z in `[3]`, C in `[2]`, `[1]` the next word is a jump's address, `[0]` halted |
+| 4 | R1 in `[7:4]`, R0 in `[3:0]` |
+| 5 | R3 in `[7:4]`, R2 in `[3:0]` |
+| 6 | the last instruction, as the core got it (an `IN` or `LDM` with the value it read) |
+| 7 | the memory nibble at R1:R0 in `[7:4]`, the stack pointer in `[2:0]` |
+
+While the program is halted everything is still, so the views can be read one after another;
+a host makes a breakpoint by stepping until the PC is the one it wants. `IN 0` and `IN 1`
+still read `ui_in`, so in debug mode a program sees the debug port there. The inputs go
+through two flops: allow three clocks after a change.
+
 ### Instructions
 
 | Opcode | n      | Instruction | Operation                    | Flags |
@@ -121,6 +148,9 @@ Any clock up to 10 MHz works; the program runs in proportion.
 
 The assembler's `lo()`, `mid()` and `hi()` give the three low nibbles of an address, which is
 what `JPX` uses; a program above 4096 words reaches another 4096-word block with `JMP` or `CALL`.
+
+To debug a program, hold `ui_in` at `A8` through the reset and for 1100 clocks after it, then
+use the debug port described above.
 
 The cocotb bench in `test/` has a model of the flash. It runs the test programs of the MicroCPU
 and 60 random ROMs, and checks every word the chip reads (its address is the program counter,

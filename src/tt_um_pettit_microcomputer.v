@@ -39,6 +39,18 @@
  * reset, when the memory is cleared, the chip sets the expanders up: port
  * directions, the outputs low, and out of shutdown.
  *
+ * Debug mode: if ui_in is A8h when the memory has been cleared after a
+ * reset (1024 clocks), ui_in and uo_out become a debug port until the next
+ * reset.  ui_in[3] high halts the program between two words, and it starts
+ * halted, before the first; a rising edge on ui_in[4] then runs one word.
+ * ui_in[2:0] chooses what uo_out shows:
+ *   0 {OUT 1, OUT 0}      4 {R1, R0}
+ *   1 PC[7:0]             5 {R3, R2}
+ *   2 PC[15:8]            6 the last instruction, as the core got it
+ *   3 {A, Z, C, the next word is an address, halted}
+ *   7 {memory[R1:R0], 0, the stack pointer}
+ * IN 0 and IN 1 still read ui_in.
+ *
  * While rst_n is low all the bidirectional pins are inputs, so that the
  * flash can be programmed from outside (the demo board's RP2350); the selects
  * need pull-ups.
@@ -81,7 +93,7 @@ module tt_um_pettit_microcomputer (
   wire        pend;
   wire [15:0] pc;
   wire [3:0]  a, r0, r1, r2, r3;
-  wire        c_unused, z_unused;
+  wire        cf, zf;
   wire        ce = (state == S_EX);
   wire [3:0]  jbits = (ph == 2'd0) ? jaddr[3:0] : (ph == 2'd1) ? jaddr[7:4] :
                       (ph == 2'd2) ? jaddr[11:8] : jaddr[15:12];
@@ -90,7 +102,7 @@ module tt_um_pettit_microcomputer (
       .clk(clk), .rst_n(rst_n), .ce(ce),
       .ui_in(pend ? {4'b0, jbits} : uiw),
       .ph_o(ph), .pend_o(pend), .pc_o(pc), .a_o(a),
-      .r0_o(r0), .r1_o(r1), .r2_o(r2), .r3_o(r3), .c_o(c_unused), .z_o(z_unused)
+      .r0_o(r0), .r1_o(r1), .r2_o(r2), .r3_o(r3), .c_o(cf), .z_o(zf)
   );
 
   // ---- the data memory ------------------------------------------------------
@@ -132,12 +144,29 @@ module tt_um_pettit_microcomputer (
   wire [3:0] inport = (n == 4'd0) ? in_s[3:0] : (n == 4'd1) ? in_s[7:4] : 4'd0;
   wire       in_x  = (w[7:4] == 4'hE) & (n >= 4'd2) & (n <= 4'd8);               // IN 2..8
   wire [2:0] ki    = n[2:0] - 3'd2;                                              // its nibble
-  assign uo_out = {out1, out0};
 
   // ---- the stack ------------------------------------------------------------
   reg  [15:0] stk [0:7];
   reg  [2:0]  sp;               // the next free entry
   wire [2:0]  sp_m1 = sp - 3'd1;
+
+  // ---- debug ----------------------------------------------------------------
+  reg        dbg;               // debug mode
+  reg        step_d, step_req;  // ui_in[4] a clock ago; a word to run while halted
+  wire       hold   = dbg & in_s[3] & ~step_req;       // wait before the next word
+  wire       halted = hold & (state == S_SPI0);
+  reg  [7:0] view;
+  always @* case (in_s[2:0])
+    3'd0: view = {out1, out0};
+    3'd1: view = pc[7:0];
+    3'd2: view = pc[15:8];
+    3'd3: view = {a, zf, cf, pend, halted};
+    3'd4: view = {r1, r0};
+    3'd5: view = {r3, r2};
+    3'd6: view = uiw;
+    default: view = {rdata, 1'b0, sp};
+  endcase
+  assign uo_out = dbg ? view : {out1, out0};
 
   reg        clr;               // clearing the memory after a reset
   reg  [7:0] cnt;
@@ -160,9 +189,11 @@ module tt_um_pettit_microcomputer (
       out0 <= 4'd0; out1 <= 4'd0; sp <= 3'd0; in_m <= 8'd0; in_s <= 8'd0;
       for (i = 0; i < 8; i = i + 1) stk[i] <= 16'd0;
       ioa_n <= 1'b1; iob_n <= 1'b1; io_b <= 1'b0; io_rd <= 1'b0; io_second <= 1'b0; io_ret <= 2'd0;
-      idx <= 5'd0; osh <= 28'd0;
+      idx <= 5'd0; osh <= 28'd0; dbg <= 1'b0; step_d <= 1'b0; step_req <= 1'b0;
     end else begin
       in_m <= ui_in; in_s <= in_m;
+      step_d <= in_s[4];
+      if (dbg & in_s[4] & ~step_d) step_req <= 1'b1;
       we <= (state == S_W1);
       case (state)
         S_W0: begin
@@ -175,16 +206,20 @@ module tt_um_pettit_microcomputer (
         S_W3: begin
           cnt <= cnt + 8'd1;
           if (clr & (cnt != 8'd255)) state <= S_W0;
-          else begin clr <= 1'b0; state <= clr ? S_INIT : S_SPI0; end
+          else begin
+            clr <= 1'b0; state <= clr ? S_INIT : S_SPI0;
+            if (clr) dbg <= (in_s == 8'hA8);
+          end
         end
         S_SPI0:
-          if (!cs_n & (pc == npc)) begin        // the flash is about to send this word
-            bcnt <= 6'd32; state <= S_SPI;
+          if (hold) ;                           // halted by the debug port
+          else if (!cs_n & (pc == npc)) begin   // the flash is about to send this word
+            bcnt <= 6'd32; state <= S_SPI; step_req <= 1'b0;
           end else if (!cs_n) cs_n <= 1'b1;     // somewhere else: deselect for a clock, then
           else begin                            // a new read
             cs_n <= 1'b0; bcnt <= 6'd0;
             so <= {8'h03, 7'd0, pc, 1'b0};
-            state <= S_SPI;
+            state <= S_SPI; step_req <= 1'b0;
           end
         S_SPI:
           if (!sck) begin
@@ -258,7 +293,7 @@ module tt_um_pettit_microcomputer (
   assign uio_out = {iob_n, ioa_n, 1'b1, 1'b0, sck, 1'b0, so[31], cs_n};
   assign uio_oe  = rst_n ? 8'b11101011 : 8'b00000000;
 
-  wire _unused = &{ena, uio_in[7:5], uio_in[3], uio_in[1:0], c_unused, z_unused, ko4[3], osh_up[31:8], osh_up[3:0], idb[4:3], idc[4:2], 1'b0};
+  wire _unused = &{ena, uio_in[7:5], uio_in[3], uio_in[1:0], ko4[3], osh_up[31:8], osh_up[3:0], idb[4:3], idc[4:2], 1'b0};
 
 endmodule
 

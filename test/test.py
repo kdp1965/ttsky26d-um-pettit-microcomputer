@@ -183,9 +183,63 @@ async def test_random(dut):
     write_roms(roms)
     total = 0
     for k, rom in enumerate(roms):
-        checks, m, h = await run_rom(dut, k, rom, rnd.randrange(256), WORDS, xin=rnd.randrange(1 << 28))
+        ui = rnd.randrange(256)
+        if ui == 0xA8: ui = 0xA9                 # A8h at a reset is debug mode
+        checks, m, h = await run_rom(dut, k, rom, ui, WORDS, xin=rnd.randrange(1 << 28))
         total += checks
     dut._log.info("instructions run: " + ", ".join("%s %d" % kv for kv in sorted(COVER.items())))
     for name in ("JMP", "JZ", "JNZ", "JC", "JNC", "CALL", "RET", "JPX", "LDM", "STM", "STN", "IN", "OUT", "shift", "branch", "alu"):
         assert COVER[name] >= 20, "the tests ran %s only %d times" % (name, COVER[name])
     dut._log.info("%d ROMs, %d checks, 0 failures" % (N_RANDOM, total))
+
+
+@cocotb.test()
+async def test_debug(dut):
+    """Debug mode: halted at the first word, single steps with every view against the model, then free running."""
+    cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())
+    dut.ena.value = 1
+    rom = pad(assemble(open(os.path.join(HERE, "call.asm")).read()))
+    write_roms([rom])
+    dut.rst_n.value = 0; dut.flash.sel.value = -1; dut.ui_in.value = 0xA8; dut.exp_in.value = 0
+    await ClockCycles(dut.clk, 1)
+    dut.flash.sel.value = 0
+    await ClockCycles(dut.clk, 3)
+    dut.rst_n.value = 1
+    base = int(dut.flash.words.value)
+    await ClockCycles(dut.clk, 3000)             # the memory, the expanders, and then it waits
+    assert int(dut.flash.words.value) == base, "debug mode must start halted"
+    m = Model(pc_bits=16); h = ChipHost(rom, 0); checks = 1
+
+    async def view(sel):
+        dut.ui_in.value = 0x08 | sel
+        await ClockCycles(dut.clk, 4)
+        return int(dut.uo_out.value)
+
+    for i in range(150):
+        got = [await view(s) for s in range(8)]
+        want = [(h.out[1] << 4) | h.out[0], m.pc & 0xFF, m.pc >> 8, (m.a << 4) | (m.z << 3) | (m.c << 2) | (m.pend << 1) | 1,
+                m.port, m.port2, None, (h.mem[m.port] << 4) | h.sp]
+        for s in range(8):
+            if want[s] is not None:
+                assert got[s] == want[s], "step %d view %d: %02x, model %02x" % (i, s, got[s], want[s])
+                checks += 1
+        # IN 0 and IN 1 read ui_in, which is the debug port: 8 (halt) with the step bit set
+        h.ui = 0x18
+        words = int(dut.flash.words.value)
+        dut.ui_in.value = 0x18                   # step
+        await ClockCycles(dut.clk, 400)
+        assert int(dut.flash.words.value) == words + 1, "step %d ran %d words" % (i, int(dut.flash.words.value) - words)
+        pend = m.pend; ui_w = h.present(m); m.step(ui_w); h.took(ui_w, pend, m)
+        if not pend: assert await view(6) == ui_w, "step %d: the instruction view" % i
+        checks += 2
+    words = int(dut.flash.words.value)
+    dut.ui_in.value = 0x00                       # run
+    await ClockCycles(dut.clk, 2000)
+    assert int(dut.flash.words.value) > words + 15, "it must run when the halt is released"
+    dut.ui_in.value = 0x08
+    await ClockCycles(dut.clk, 400)
+    words = int(dut.flash.words.value)
+    await ClockCycles(dut.clk, 1000)
+    assert int(dut.flash.words.value) == words, "it must stop when halted"
+    assert await view(3) & 1 == 1
+    dut._log.info("%d checks, 0 failures" % (checks + 3))
