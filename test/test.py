@@ -11,7 +11,7 @@ import sys
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
+from cocotb.triggers import ClockCycles, ValueChange
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from microcpu import Model, assemble  # noqa: E402
@@ -100,9 +100,9 @@ async def run_rom(dut, k, rom, ui, words, stop_at_halt=False):
     dut.rst_n.value = 1
     m = Model(); h = ChipHost(rom, ui); checks = 0
     for i in range(words):
-        await RisingEdge(dut.flash_csn)          # the word has been read
+        await ValueChange(dut.flash.words)       # the word has been read
         where = "rom %d word %d pc %03x" % (k, i, m.pc)
-        assert int(dut.flash.last_addr.value) == 2 * m.pc, "%s: read at %x" % (where, int(dut.flash.last_addr.value))
+        assert int(dut.flash.word_addr.value) == 2 * m.pc, "%s: read at %x" % (where, int(dut.flash.word_addr.value))
         assert int(dut.uo_out.value) == (h.out[1] << 4) | h.out[0], "%s: uo_out %02x" % (where, int(dut.uo_out.value))
         checks += 2
         if not GL:
@@ -155,7 +155,7 @@ async def test_ports(dut):
     rnd = random.Random(3); checks = 0
     for i in range(20):
         v = rnd.randrange(256); dut.ui_in.value = v
-        for _ in range(12): await RisingEdge(dut.flash_csn)
+        for _ in range(12): await ValueChange(dut.flash.words)
         assert int(dut.uo_out.value) == ((v & 15) << 4) | (v >> 4), "ui_in %02x -> uo_out %02x" % (v, int(dut.uo_out.value))
         checks += 1
     dut._log.info("%d checks, 0 failures" % checks)

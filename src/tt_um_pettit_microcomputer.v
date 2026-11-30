@@ -17,11 +17,14 @@
  *   ports     IN 0 = ui_in[3:0], IN 1 = ui_in[7:4], the other inputs read 0;
  *             OUT 0 = uo_out[3:0], OUT 1 = uo_out[7:4].
  *
- * A word takes 104 clocks: 96 to read it from the flash (command 03h, a
- * 24-bit address, 16 bits of data, SCK = clk / 2), then the core's four, and
- * four more when it stores to memory.  The core is stopped by its clock
- * enable while the word is fetched; between words its registers are in
- * place, so the host logic here reads PC, A and R0..R3 directly.
+ * The flash is read with command 03h and SCK = clk / 2, and stays selected
+ * after a word: while the program runs straight on, the next word is only
+ * its 16 bits, and a word takes 39 clocks (32 for the flash, the core's
+ * four, three around them).  After a branch or jump that is taken the read
+ * starts again with the command and a 24-bit address: 105 clocks.  A store
+ * to memory adds four.  The core is stopped by its clock enable while the
+ * word is fetched; between words its registers are in place, so the host
+ * logic here reads PC, A and R0..R3 directly.
  *
  * While rst_n is low all the bidirectional pins are inputs, so that the
  * flash can be programmed from outside (the demo board's RP2350).
@@ -82,6 +85,7 @@ module tt_um_pettit_microcomputer (
   reg  [31:0] so;               // the command and the address, most significant bit first
   reg  [15:0] sh;               // the data
   reg  [5:0]  bcnt;
+  reg  [11:0] npc;              // the word the flash sends next, while it stays selected
   wire        miso = uio_in[2];
   wire [11:0] w = sh[11:0];     // the word, in S_DEC
 
@@ -108,7 +112,7 @@ module tt_um_pettit_microcomputer (
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
       state <= S_W0; clr <= 1'b1; cnt <= 8'd0; we <= 1'b0; waddr <= 8'd0; wdata <= 4'd0;
-      cs_n <= 1'b1; sck <= 1'b0; so <= 32'd0; sh <= 16'd0; bcnt <= 6'd0;
+      cs_n <= 1'b1; sck <= 1'b0; so <= 32'd0; sh <= 16'd0; bcnt <= 6'd0; npc <= 12'd0;
       uiw <= 8'd0; jaddr <= 12'd0; was_pend <= 1'b0; last_ret <= 1'b0; last_jpx <= 1'b0;
       out0 <= 4'd0; out1 <= 4'd0; sp <= 3'd0; in_m <= 8'd0; in_s <= 8'd0;
       for (i = 0; i < 8; i = i + 1) stk[i] <= 12'd0;
@@ -128,17 +132,21 @@ module tt_um_pettit_microcomputer (
           if (clr & (cnt != 8'd255)) state <= S_W0;
           else begin clr <= 1'b0; state <= S_SPI0; end
         end
-        S_SPI0: begin
-          cs_n <= 1'b0; bcnt <= 6'd0;
-          so <= {8'h03, 11'd0, pc, 1'b0};
-          state <= S_SPI;
-        end
+        S_SPI0:
+          if (!cs_n & (pc == npc)) begin        // the flash is about to send this word
+            bcnt <= 6'd32; state <= S_SPI;
+          end else if (!cs_n) cs_n <= 1'b1;     // somewhere else: deselect for a clock, then
+          else begin                            // a new read
+            cs_n <= 1'b0; bcnt <= 6'd0;
+            so <= {8'h03, 11'd0, pc, 1'b0};
+            state <= S_SPI;
+          end
         S_SPI:
           if (!sck) begin
             sck <= 1'b1; sh <= {sh[14:0], miso};
           end else begin
             sck <= 1'b0; so <= {so[30:0], 1'b0}; bcnt <= bcnt + 6'd1;
-            if (bcnt == 6'd47) begin cs_n <= 1'b1; state <= S_DEC; end
+            if (bcnt == 6'd47) begin npc <= pc + 12'd1; state <= S_DEC; end
           end
         S_DEC: begin
           was_pend <= pend;
