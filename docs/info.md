@@ -52,7 +52,8 @@ it and can clear it:
 | `OUT 9` | | clears all 24 bits, whatever A is |
 
 A delay is `OUT 9` and then a loop on one of the three until it reaches a value. A reset
-clears the timer too. It keeps counting while debug mode has the program halted.
+clears the timer too. It stands still while debug mode has the program halted, so a program
+that is single-stepped sees only the clocks of its own words.
 
 ### The port expanders
 

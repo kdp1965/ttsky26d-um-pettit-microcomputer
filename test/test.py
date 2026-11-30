@@ -248,6 +248,34 @@ async def test_debug(dut):
 
 
 @cocotb.test()
+async def test_debug_timer(dut):
+    """The timer stands still while debug mode has the program halted."""
+    cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())
+    dut.ena.value = 1
+    write_roms([pad(assemble("loop: IN 9\n OUT 0\n BR loop\n"))])
+    dut.rst_n.value = 0; dut.flash.sel.value = -1; dut.ui_in.value = 0xA8; dut.exp_in.value = 0
+    await ClockCycles(dut.clk, 1)
+    dut.flash.sel.value = 0
+    await ClockCycles(dut.clk, 3)
+    dut.rst_n.value = 1
+    # halted before the first word, about 1800 clocks after the reset: IN 9 (a count every 4096) is still 0.
+    # Wait long enough for it to be 4 if the timer ran, then step IN 9 and OUT 0.
+    await ClockCycles(dut.clk, 4 * 4096)
+    for _ in range(2):
+        dut.ui_in.value = 0x18
+        await ClockCycles(dut.clk, 400)
+        dut.ui_in.value = 0x08
+        await ClockCycles(dut.clk, 8)
+    assert int(dut.uo_out.value) == 0, "the timer ran while the program was halted: IN 9 = %d" % (int(dut.uo_out.value) & 15)
+    # let it run: now it counts
+    dut.ui_in.value = 0x00
+    await ClockCycles(dut.clk, 3 * 4096)
+    v = int(dut.uo_out.value) & 15
+    assert 2 <= v <= 3, "IN 9 after 3 * 4096 clocks of running: %d" % v
+    dut._log.info("2 checks, 0 failures")
+
+
+@cocotb.test()
 async def test_timer(dut):
     """The timer: OUT 9 clears it; IN 9, IN 10 and IN 11 count every 4096, 65536 and 1048576 clocks."""
     cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())

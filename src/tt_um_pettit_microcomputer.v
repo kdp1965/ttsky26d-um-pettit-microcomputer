@@ -23,7 +23,8 @@
  *             Port p is the expander's P(4p-4) to P(4p-1), bit 0 the lowest.
  *   timer     a 24-bit counter of the clock.  IN 9, IN 10 and IN 11 read its
  *             bits 15:12, 19:16 and 23:20 (at 10 MHz a count every 0.41 ms,
- *             6.6 ms and 105 ms), and OUT 9 clears it, whatever A is.
+ *             6.6 ms and 105 ms), and OUT 9 clears it, whatever A is.  It
+ *             stands still while debug mode has the program halted.
  *             IN 12..14 read 0.
  *
  * The flash is read with command 03h and SCK = clk / 2, and stays selected
@@ -251,9 +252,10 @@ module tt_um_pettit_microcomputer (
       in_m <= ui_in;
       in_s <= in_m;
 
-      // The timer counts every clock.  OUT 9 (operand 4 + 9 = 13) clears it,
-      // in S_POST like the other outputs.
-      timer <= ((state == S_POST) & is_out & (uiw[3:0] == 4'd13)) ? 24'd0 : timer + 24'd1;   // OUT 9
+      // The timer counts every clock, except while debug mode has the program
+      // halted (it adds 0 then).  OUT 9 (operand 4 + 9 = 13) clears it, in
+      // S_POST like the other outputs.
+      timer <= ((state == S_POST) & is_out & (uiw[3:0] == 4'd13)) ? 24'd0 : timer + {23'd0, ~halted};   // OUT 9
 
       // Debug: a rising edge on ui_in[4] asks for one word.  The request stays
       // until S_SPI0 starts that word, so the edge may come at any time.
