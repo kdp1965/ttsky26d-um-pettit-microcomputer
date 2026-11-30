@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+<defs><radialGradient id="led"><stop offset="0" stop-color="#ffd9c8"/><stop offset=".35" stop-color="#ff5a3c"/><stop offset="1" stop-color="#c8372d"/></radialGradient><radialGradient id="halo"><stop offset="0" stop-color="#ff5a3c" stop-opacity=".55"/><stop offset="1" stop-color="#ff5a3c" stop-opacity="0"/></radialGradient><linearGradient id="pan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a322c"/><stop offset="1" stop-color="#2a2420"/></linearGradient><linearGradient id="lever" x1="0" x2="1"><stop offset="0" stop-color="#f6f1e6"/><stop offset="1" stop-color="#b9b0a0"/></linearGradient><style>.f{font-family:Futura,"Avenir Next Condensed","Helvetica Neue",sans-serif} .m{font-family:Menlo,monospace}</style></defs>
+<rect width="1280" height="640" fill="#efe4cf"/>
+<rect x="0" y="572" width="1280" height="14" fill="#7a4a2b"/>
+<rect x="0" y="586" width="1280" height="14" fill="#c8372d"/>
+<rect x="0" y="600" width="1280" height="14" fill="#e2702a"/>
+<rect x="0" y="614" width="1280" height="14" fill="#e0a526"/>
+<rect x="64" y="66" width="560" height="470" rx="10" fill="#1a1613" opacity=".25"/>
+<rect x="56" y="56" width="560" height="470" rx="10" fill="url(#pan)" stroke="#15110e" stroke-width="2"/>
+<circle cx="74" cy="74" r="6" fill="#8d8478"/><path d="M70 74h8" stroke="#3a322c" stroke-width="1.6"/>
+<circle cx="598" cy="74" r="6" fill="#8d8478"/><path d="M594 74h8" stroke="#3a322c" stroke-width="1.6"/>
+<circle cx="74" cy="508" r="6" fill="#8d8478"/><path d="M70 508h8" stroke="#3a322c" stroke-width="1.6"/>
+<circle cx="598" cy="508" r="6" fill="#8d8478"/><path d="M594 508h8" stroke="#3a322c" stroke-width="1.6"/>
+<rect x="56" y="90" width="560" height="40" fill="#e2702a"/>
+<text x="96" y="117" class="f" font-size="19" font-weight="bold" letter-spacing="4" fill="#efe4cf">MICROCOMPUTER</text>
+<text x="576" y="116" class="f" font-size="14" letter-spacing="3" fill="#efe4cf" text-anchor="end">4-BIT · MODEL 26D</text>
+<text x="96" y="166" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">PROGRAM COUNTER · 16 BITS</text>
+<circle cx="104" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="130" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="156" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="182" cy="186" r="15" fill="url(#halo)"/>
+<circle cx="182" cy="186" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="218" cy="186" r="15" fill="url(#halo)"/>
+<circle cx="218" cy="186" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="244" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="270" cy="186" r="15" fill="url(#halo)"/>
+<circle cx="270" cy="186" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="296" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="332" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="358" cy="186" r="15" fill="url(#halo)"/>
+<circle cx="358" cy="186" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="384" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="410" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="446" cy="186" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="472" cy="186" r="15" fill="url(#halo)"/>
+<circle cx="472" cy="186" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="498" cy="186" r="15" fill="url(#halo)"/>
+<circle cx="498" cy="186" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="524" cy="186" r="15" fill="url(#halo)"/>
+<circle cx="524" cy="186" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<text x="96" y="236" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">A</text>
+<circle cx="104" cy="256" r="15" fill="url(#halo)"/>
+<circle cx="104" cy="256" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="130" cy="256" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="156" cy="256" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="182" cy="256" r="15" fill="url(#halo)"/>
+<circle cx="182" cy="256" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<text x="226" y="236" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">R0</text>
+<circle cx="234" cy="256" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="260" cy="256" r="15" fill="url(#halo)"/>
+<circle cx="260" cy="256" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="286" cy="256" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="312" cy="256" r="15" fill="url(#halo)"/>
+<circle cx="312" cy="256" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<text x="356" y="236" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">R1</text>
+<circle cx="364" cy="256" r="15" fill="url(#halo)"/>
+<circle cx="364" cy="256" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="390" cy="256" r="15" fill="url(#halo)"/>
+<circle cx="390" cy="256" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="416" cy="256" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="442" cy="256" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<text x="486" y="236" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">R2</text>
+<circle cx="494" cy="256" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="520" cy="256" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="546" cy="256" r="15" fill="url(#halo)"/>
+<circle cx="546" cy="256" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="572" cy="256" r="15" fill="url(#halo)"/>
+<circle cx="572" cy="256" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<text x="96" y="306" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">R3</text>
+<circle cx="104" cy="326" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="130" cy="326" r="15" fill="url(#halo)"/>
+<circle cx="130" cy="326" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="156" cy="326" r="15" fill="url(#halo)"/>
+<circle cx="156" cy="326" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="182" cy="326" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<text x="226" y="306" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">C  Z</text>
+<circle cx="234" cy="326" r="15" fill="url(#halo)"/>
+<circle cx="234" cy="326" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="264" cy="326" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<text x="356" y="306" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">STACK</text>
+<circle cx="364" cy="326" r="15" fill="url(#halo)"/>
+<circle cx="364" cy="326" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="390" cy="326" r="8" fill="#5a2018" stroke="#15110e" stroke-width="1.5"/>
+<circle cx="416" cy="326" r="15" fill="url(#halo)"/>
+<circle cx="416" cy="326" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<text x="486" y="306" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">RUN</text>
+<circle cx="494" cy="326" r="15" fill="url(#halo)"/>
+<circle cx="494" cy="326" r="8" fill="url(#led)" stroke="#15110e" stroke-width="1.5"/>
+<path d="M86 366H586" stroke="#15110e" stroke-width="2"/>
+<text x="104" y="396" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">IN 1</text>
+<text x="352" y="396" class="f" font-size="12" letter-spacing="2.5" fill="#cfc4b0">IN 0</text>
+<rect x="103" y="422" width="30" height="44" rx="5" fill="#15110e"/>
+<circle cx="118" cy="444" r="9" fill="#8d8478"/>
+<rect x="111" y="408" width="14" height="26" rx="6" fill="url(#lever)" stroke="#15110e" stroke-width="1.2"/>
+<text x="118" y="494" class="m" font-size="11" fill="#8d8478" text-anchor="middle">7</text>
+<rect x="161" y="422" width="30" height="44" rx="5" fill="#15110e"/>
+<circle cx="176" cy="444" r="9" fill="#8d8478"/>
+<rect x="169" y="454" width="14" height="26" rx="6" fill="url(#lever)" stroke="#15110e" stroke-width="1.2"/>
+<text x="176" y="494" class="m" font-size="11" fill="#8d8478" text-anchor="middle">6</text>
+<rect x="219" y="422" width="30" height="44" rx="5" fill="#15110e"/>
+<circle cx="234" cy="444" r="9" fill="#8d8478"/>
+<rect x="227" y="408" width="14" height="26" rx="6" fill="url(#lever)" stroke="#15110e" stroke-width="1.2"/>
+<text x="234" y="494" class="m" font-size="11" fill="#8d8478" text-anchor="middle">5</text>
+<rect x="277" y="422" width="30" height="44" rx="5" fill="#15110e"/>
+<circle cx="292" cy="444" r="9" fill="#8d8478"/>
+<rect x="285" y="408" width="14" height="26" rx="6" fill="url(#lever)" stroke="#15110e" stroke-width="1.2"/>
+<text x="292" y="494" class="m" font-size="11" fill="#8d8478" text-anchor="middle">4</text>
+<rect x="351" y="422" width="30" height="44" rx="5" fill="#15110e"/>
+<circle cx="366" cy="444" r="9" fill="#8d8478"/>
+<rect x="359" y="454" width="14" height="26" rx="6" fill="url(#lever)" stroke="#15110e" stroke-width="1.2"/>
+<text x="366" y="494" class="m" font-size="11" fill="#8d8478" text-anchor="middle">3</text>
+<rect x="409" y="422" width="30" height="44" rx="5" fill="#15110e"/>
+<circle cx="424" cy="444" r="9" fill="#8d8478"/>
+<rect x="417" y="454" width="14" height="26" rx="6" fill="url(#lever)" stroke="#15110e" stroke-width="1.2"/>
+<text x="424" y="494" class="m" font-size="11" fill="#8d8478" text-anchor="middle">2</text>
+<rect x="467" y="422" width="30" height="44" rx="5" fill="#15110e"/>
+<circle cx="482" cy="444" r="9" fill="#8d8478"/>
+<rect x="475" y="408" width="14" height="26" rx="6" fill="url(#lever)" stroke="#15110e" stroke-width="1.2"/>
+<text x="482" y="494" class="m" font-size="11" fill="#8d8478" text-anchor="middle">1</text>
+<rect x="525" y="422" width="30" height="44" rx="5" fill="#15110e"/>
+<circle cx="540" cy="444" r="9" fill="#8d8478"/>
+<rect x="533" y="454" width="14" height="26" rx="6" fill="url(#lever)" stroke="#15110e" stroke-width="1.2"/>
+<text x="540" y="494" class="m" font-size="11" fill="#8d8478" text-anchor="middle">0</text>
+<text x="582" y="511" class="f" font-size="11" letter-spacing="2" fill="#8d8478" text-anchor="end">ui_in</text>
+<text x="672" y="96" class="f" font-size="16" font-weight="bold" letter-spacing="5" fill="#7a4a2b">TINY TAPEOUT · ttsky26d · SKY130</text>
+<text x="668" y="196" class="f" font-size="104" font-weight="bold" fill="#2a2420" letter-spacing="-2">Micro</text>
+<text x="668" y="290" class="f" font-size="104" font-weight="bold" fill="#e2702a" letter-spacing="-2">Computer</text>
+<rect x="672" y="314" width="230" height="7" fill="#7a4a2b"/>
+<rect x="672" y="321" width="230" height="7" fill="#c8372d"/>
+<rect x="672" y="328" width="230" height="7" fill="#e2702a"/>
+<rect x="672" y="335" width="230" height="7" fill="#e0a526"/>
+<text x="672" y="384" class="f" font-size="25" fill="#2a2420">A complete 4-bit computer on one chip:</text>
+<text x="672" y="416" class="f" font-size="25" fill="#2a2420">the MicroCPU, with everything it needed.</text>
+<text x="672" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">65,536</text>
+<text x="672" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">WORDS OF PROGRAM</text>
+<text x="856" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">256</text>
+<text x="856" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">NIBBLES OF MEMORY</text>
+<text x="1032" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">8</text>
+<text x="1032" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">LEVEL STACK</text>
+<text x="1144" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">72</text>
+<text x="1144" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">I/O PINS</text>
+<text x="672" y="546" class="f" font-size="14" letter-spacing="2.5" fill="#7a4a2b">BIT-SERIAL · PROGRAM IN SPI FLASH · 2 x 2 TILES</text>
+<text x="1224" y="546" class="f" font-size="15" letter-spacing="2" fill="#2a2420" text-anchor="end">Ken Pettit</text>
+</svg>
