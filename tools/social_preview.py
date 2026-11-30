@@ -76,13 +76,13 @@ a('<text x="%d" y="290" class="f" font-size="104" font-weight="bold" fill="%s" l
 for i, c in enumerate((BROWN, RED, ORANGE, MUSTARD)):
     a('<rect x="%d" y="%d" width="230" height="7" fill="%s"/>' % (TX, 314 + 7 * i, c))
 a('<text x="%d" y="384" class="f" font-size="25" fill="%s">A complete 4-bit computer on one chip:</text>' % (TX, INK))
-a('<text x="%d" y="416" class="f" font-size="25" fill="%s">the MicroCPU, with everything it needed.</text>' % (TX, INK))
-facts = (("65,536", "WORDS OF PROGRAM"), ("256", "NIBBLES OF MEMORY"), ("8", "LEVEL STACK"), ("72", "I/O PINS"))
+a('<text x="%d" y="416" class="f" font-size="25" fill="%s">the sky26e MicroCPU, with everything it needed.</text>' % (TX, INK))
+facts = (("65,536", "PROGRAM WORDS"), ("256", "RAM NIBBLES"), ("8", "LEVEL STACK"), ("72", "I/O PINS"), ("24", "BIT TIMER"))
 x = TX
 for big, small in facts:
     a('<text x="%d" y="480" class="f" font-size="34" font-weight="bold" fill="%s">%s</text>' % (x, RED, big))
     a('<text x="%d" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="%s">%s</text>' % (x, BROWN, small))
-    x += {"65,536": 184, "256": 176, "8": 112}.get(big, 0)
+    x += {"65,536": 150, "256": 124, "8": 112, "72": 92}.get(big, 0)
 a('<text x="%d" y="546" class="f" font-size="14" letter-spacing="2.5" fill="%s">BIT-SERIAL · PROGRAM IN SPI FLASH · 2 x 2 TILES</text>' % (TX, BROWN))
 a('<text x="1224" y="546" class="f" font-size="15" letter-spacing="2" fill="%s" text-anchor="end">Ken Pettit</text>' % INK)
 a('</svg>')

@@ -130,15 +130,17 @@
 <rect x="672" y="328" width="230" height="7" fill="#e2702a"/>
 <rect x="672" y="335" width="230" height="7" fill="#e0a526"/>
 <text x="672" y="384" class="f" font-size="25" fill="#2a2420">A complete 4-bit computer on one chip:</text>
-<text x="672" y="416" class="f" font-size="25" fill="#2a2420">the MicroCPU, with everything it needed.</text>
+<text x="672" y="416" class="f" font-size="25" fill="#2a2420">the sky26e MicroCPU, with everything it needed.</text>
 <text x="672" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">65,536</text>
-<text x="672" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">WORDS OF PROGRAM</text>
-<text x="856" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">256</text>
-<text x="856" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">NIBBLES OF MEMORY</text>
-<text x="1032" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">8</text>
-<text x="1032" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">LEVEL STACK</text>
-<text x="1144" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">72</text>
-<text x="1144" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">I/O PINS</text>
+<text x="672" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">PROGRAM WORDS</text>
+<text x="822" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">256</text>
+<text x="822" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">RAM NIBBLES</text>
+<text x="946" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">8</text>
+<text x="946" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">LEVEL STACK</text>
+<text x="1058" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">72</text>
+<text x="1058" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">I/O PINS</text>
+<text x="1150" y="480" class="f" font-size="34" font-weight="bold" fill="#c8372d">24</text>
+<text x="1150" y="502" class="f" font-size="10.5" font-weight="bold" letter-spacing="1.6" fill="#7a4a2b">BIT TIMER</text>
 <text x="672" y="546" class="f" font-size="14" letter-spacing="2.5" fill="#7a4a2b">BIT-SERIAL · PROGRAM IN SPI FLASH · 2 x 2 TILES</text>
 <text x="1224" y="546" class="f" font-size="15" letter-spacing="2" fill="#2a2420" text-anchor="end">Ken Pettit</text>
 </svg>
