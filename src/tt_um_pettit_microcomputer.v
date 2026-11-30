@@ -21,7 +21,10 @@
  *             uio[7], all inputs with pull-ups, its DOUT on uio[4] (a MAX7301
  *             always drives DOUT, so it cannot share the flash's MISO).
  *             Port p is the expander's P(4p-4) to P(4p-1), bit 0 the lowest.
- *             IN 9..14 read 0 and OUT 9 does nothing.
+ *   timer     a 24-bit counter of the clock.  IN 9, IN 10 and IN 11 read its
+ *             bits 15:12, 19:16 and 23:20 (at 10 MHz a count every 0.41 ms,
+ *             6.6 ms and 105 ms), and OUT 9 clears it, whatever A is.
+ *             IN 12..14 read 0.
  *
  * The flash is read with command 03h and SCK = clk / 2, and stays selected
  * after a word: while the program runs straight on, the next word is only
@@ -141,7 +144,10 @@ module tt_um_pettit_microcomputer (
   reg  [7:0] in_m, in_s;        // ui_in through two flops
   reg  [3:0] out0, out1;
   wire [3:0] n = w[3:0];
-  wire [3:0] inport = (n == 4'd0) ? in_s[3:0] : (n == 4'd1) ? in_s[7:4] : 4'd0;
+  reg  [23:0] timer;
+  wire [3:0] inport = (n == 4'd0) ? in_s[3:0] : (n == 4'd1) ? in_s[7:4] :
+                      (n == 4'd9) ? timer[15:12] : (n == 4'd10) ? timer[19:16] :
+                      (n == 4'd11) ? timer[23:20] : 4'd0;
   wire       in_x  = (w[7:4] == 4'hE) & (n >= 4'd2) & (n <= 4'd8);               // IN 2..8
   wire [2:0] ki    = n[2:0] - 3'd2;                                              // its nibble
 
@@ -189,9 +195,10 @@ module tt_um_pettit_microcomputer (
       out0 <= 4'd0; out1 <= 4'd0; sp <= 3'd0; in_m <= 8'd0; in_s <= 8'd0;
       for (i = 0; i < 8; i = i + 1) stk[i] <= 16'd0;
       ioa_n <= 1'b1; iob_n <= 1'b1; io_b <= 1'b0; io_rd <= 1'b0; io_second <= 1'b0; io_ret <= 2'd0;
-      idx <= 5'd0; osh <= 28'd0; dbg <= 1'b0; step_d <= 1'b0; step_req <= 1'b0;
+      idx <= 5'd0; osh <= 28'd0; timer <= 24'd0; dbg <= 1'b0; step_d <= 1'b0; step_req <= 1'b0;
     end else begin
       in_m <= ui_in; in_s <= in_m;
+      timer <= ((state == S_POST) & is_out & (uiw[3:0] == 4'd13)) ? 24'd0 : timer + 24'd1;   // OUT 9
       step_d <= in_s[4];
       if (dbg & in_s[4] & ~step_d) step_req <= 1'b1;
       we <= (state == S_W1);

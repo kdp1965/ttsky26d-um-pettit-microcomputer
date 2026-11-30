@@ -25,6 +25,7 @@ the pins, and 56 more on two SPI port expanders.
 | Memory | 256 nibbles of latches, cleared by a reset |
 | Stack | 8 return addresses |
 | Ports | `IN 0`, `IN 1` = `ui_in`; `OUT 0`, `OUT 1` = `uo_out`; `IN 2`..`8` and `OUT 2`..`8` = 28 inputs and 28 outputs on two MAX7301 expanders |
+| Timer | a 24-bit clock counter: `IN 9`..`11` read it, `OUT 9` clears it |
 | Debug | a mode that makes `ui_in` / `uo_out` a debug port: halt, single step, and PC, A, R0..R3, flags, the instruction and memory on the outputs |
 | Speed | 39 clocks a word in sequence, 105 after a jump: 95,000 to 256,000 words a second at 10 MHz |
 

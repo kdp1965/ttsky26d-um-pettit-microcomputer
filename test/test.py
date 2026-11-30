@@ -79,6 +79,8 @@ def random_rom(rnd, biased):
             rom[i] = (rom[i] & 0xFF00) | w
     # the start of the ROM: no branch or jump, so that the walk does not die at once
     for i in range(24): rom[i] = (rom[i] & 0xFF00) | rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14]) << 4 | (rom[i] & 15)
+    # IN 9, 10 and 11 are the timer, which the model does not have: IN 12 instead (test_timer has them)
+    rom = [(w & ~15) | 12 if (w & 0xF0) == 0xE0 and 9 <= (w & 15) <= 11 else w for w in rom]
     return rom
 
 
@@ -243,3 +245,37 @@ async def test_debug(dut):
     assert int(dut.flash.words.value) == words, "it must stop when halted"
     assert await view(3) & 1 == 1
     dut._log.info("%d checks, 0 failures" % (checks + 3))
+
+
+@cocotb.test()
+async def test_timer(dut):
+    """The timer: OUT 9 clears it; IN 9, IN 10 and IN 11 count every 4096, 65536 and 1048576 clocks."""
+    cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())
+    dut.ena.value = 1
+    rom = pad(assemble("OUT 9\n loop: IN 9\n OUT 0\n IN 10\n OUT 1\n IN 11\n OUT 2\n BR loop\n"))
+    write_roms([rom])
+    dut.rst_n.value = 0; dut.flash.sel.value = -1; dut.ui_in.value = 0; dut.exp_in.value = 0
+    await ClockCycles(dut.clk, 1)
+    dut.flash.sel.value = 0
+    await ClockCycles(dut.clk, 3)
+    dut.rst_n.value = 1
+    STEP = 128; clocks = 0; last = (0, 0, 0); changes = ([], [], [])
+    while clocks < (1 << 20) + 12000:
+        await ClockCycles(dut.clk, STEP); clocks += STEP
+        v = int(dut.uo_out.value)
+        now = (v & 15, v >> 4, (int(dut.expa.latch.value) >> 4) & 15)
+        for port in range(3):
+            if now[port] != last[port]: changes[port].append((clocks, now[port]))
+        last = now
+    # the first count of IN 9 is 4096 clocks after the OUT 9, which is the first word after the set-up (1024 clocks
+    # for the memory, about 750 for the expanders); without the OUT 9 it would be 4096 clocks after the reset
+    t0 = changes[0][0][0] - 4096
+    assert 1700 < t0 < 3000, "the timer was cleared at clock %d?" % t0
+    checks = 1
+    for port, period, least in ((0, 4096, 250), (1, 65536, 15), (2, 1 << 20, 1)):
+        assert len(changes[port]) >= least, "IN %d changed %d times" % (9 + port, len(changes[port]))
+        for clk_at, val in changes[port]:
+            k = (clk_at - t0 + 600) // period
+            assert val == k & 15 and abs(clk_at - (t0 + k * period)) < 1200, "IN %d was %d at clock %d (cleared at %d)" % (9 + port, val, clk_at, t0)
+            checks += 1
+    dut._log.info("%d checks, 0 failures" % checks)

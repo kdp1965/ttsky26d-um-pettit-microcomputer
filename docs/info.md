@@ -11,8 +11,9 @@ return addresses to a host outside the chip. Here that host is on the chip too:
 | Program | 65536 words in an SPI flash on the bidirectional pins (the Tiny Tapeout QSPI Pmod) |
 | Memory  | 256 nibbles, addressed by R1:R0 (`LDM`, `STM`) and by R3:R2 (`STN`). A reset clears it |
 | Stack   | 8 return addresses for `CALL` and `RET`; a ninth call overwrites the oldest |
-| Inputs  | `IN 0` reads `ui_in[3:0]`, `IN 1` reads `ui_in[7:4]`; `IN 2` to `IN 8` read 28 pins of a MAX7301 port expander; ports 9 to 14 read 0 |
-| Outputs | `OUT 0` writes `uo_out[3:0]`, `OUT 1` writes `uo_out[7:4]`; `OUT 2` to `OUT 8` write 28 pins of a second MAX7301; port 9 does nothing |
+| Inputs  | `IN 0` reads `ui_in[3:0]`, `IN 1` reads `ui_in[7:4]`; `IN 2` to `IN 8` read 28 pins of a MAX7301 port expander; `IN 9` to `IN 11` read the timer; ports 12 to 14 read 0 |
+| Outputs | `OUT 0` writes `uo_out[3:0]`, `OUT 1` writes `uo_out[7:4]`; `OUT 2` to `OUT 8` write 28 pins of a second MAX7301; `OUT 9` clears the timer |
+| Timer   | a 24-bit counter of the clock |
 
 The CPU has a 4-bit accumulator A, four 4-bit registers R0 to R3, a carry flag C, a zero flag
 Z and a program counter, which is 16 bits here (12 in the micro tile). An instruction is 8 bits, a 4-bit opcode and a 4-bit operand,
@@ -37,6 +38,21 @@ and 256,000 words a second with a 10 MHz clock.
 
 After a reset the chip first clears the memory (1024 clocks), sets the port expanders up
 (about 800 clocks) and then starts at address 0 with every register and flag cleared.
+
+### The timer
+
+The timer is a 24-bit counter of the clock that never stops. A program reads three nibbles of
+it and can clear it:
+
+| | Bits | With a 10 MHz clock |
+|---|---|---|
+| `IN 9`  | 15:12 | a count every 0.41 ms, round in 6.6 ms |
+| `IN 10` | 19:16 | a count every 6.6 ms, round in 105 ms |
+| `IN 11` | 23:20 | a count every 105 ms, round in 1.68 s |
+| `OUT 9` | | clears all 24 bits, whatever A is |
+
+A delay is `OUT 9` and then a loop on one of the three until it reaches a value. A reset
+clears the timer too. It keeps counting while debug mode has the program halted.
 
 ### The port expanders
 
@@ -142,7 +158,7 @@ itself is a halt. The jumps are two words, the second the 16-bit address, and re
    makes all its bidirectional pins inputs, so the demo board's RP2350 can program the flash
    through them with the project held in reset.
 3. Set the clock to 10 MHz and release the reset. `examples/blink.asm` counts on `uo_out[3:0]`,
-   about 11 steps a second, and copies `ui_in[3:0]` to `uo_out[7:4]`.
+   a step every 0.1 s (it waits on the timer), and copies `ui_in[3:0]` to `uo_out[7:4]`.
 
 Any clock up to 10 MHz works; the program runs in proportion.
 
