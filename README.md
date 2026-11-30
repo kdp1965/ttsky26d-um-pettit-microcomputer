@@ -40,6 +40,7 @@ the pins, and 56 more on two SPI port expanders.
 | `examples/blink.asm` | a counter on the outputs |
 | `test/` | the cocotb bench: the MicroCPU's test programs and 60 random ROMs, at RTL and gate level |
 | `harden/` | a local LibreLane harden: `make harden TAG=t1` |
+| `local_build/` | the GDS, LEF and netlist of the local harden, which the gds workflow publishes |
 
 ## Tests
 
