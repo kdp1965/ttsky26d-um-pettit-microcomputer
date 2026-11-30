@@ -23,10 +23,11 @@ WORDS = int(os.environ.get("WORDS", "250"))
 
 
 class ChipHost:
-    """What the chip does for the core: the memory, the 8-entry stack that wraps, IN 0 and 1, OUT 0 and 1."""
+    """What the chip does for the core: the memory, the 8-entry stack that wraps, IN 0 and 1, OUT 0 and 1 on
+    the pins, IN 2..8 and OUT 2..8 on the expanders (xin: the 28 pins of the input one)."""
 
-    def __init__(self, rom, ui):
-        self.rom = rom; self.mem = [0] * 256; self.out = [0, 0]; self.ui = ui
+    def __init__(self, rom, ui, xin=0):
+        self.rom = rom; self.mem = [0] * 256; self.out = [0] * 9; self.ui = ui; self.xin = xin
         self.stk = [0] * 8; self.sp = 0; self.last = 0
 
     def present(self, m):
@@ -38,7 +39,8 @@ class ChipHost:
         w &= 0xFF
         if w >> 4 == 0xE:
             p = w & 15
-            w = 0xE0 | (self.mem[m.port] if p == 15 else self.ui & 15 if p == 0 else self.ui >> 4 if p == 1 else 0)
+            w = 0xE0 | (self.mem[m.port] if p == 15 else self.ui & 15 if p == 0 else self.ui >> 4 if p == 1 else
+                        (self.xin >> (4 * (p - 2))) & 15 if p <= 8 else 0)
         if w == 0xF5: self.stk[self.sp] = (m.pc + 2) & 0xFFFF; self.sp = (self.sp + 1) & 7
         self.last = w
         return w
@@ -48,8 +50,7 @@ class ChipHost:
             n = ui & 15
             if n == 15: self.mem[m.port] = m.a
             elif n == 14: self.mem[m.port2] = m.a
-            elif n == 4: self.out[0] = m.a
-            elif n == 5: self.out[1] = m.a
+            elif n <= 12: self.out[n - 4] = m.a
 
 
 COVER = collections.Counter()
@@ -88,23 +89,30 @@ def write_roms(roms):
             for w in rom: f.write("%02x\n%02x\n" % (w >> 8, w & 0xFF))
 
 
-async def run_rom(dut, k, rom, ui, words, stop_at_halt=False):
+async def run_rom(dut, k, rom, ui, words, stop_at_halt=False, xin=0):
     """Reset, run `words` words of ROM k and check each.  -> (checks, the model, the host model)"""
     dut.rst_n.value = 0
     dut.ui_in.value = ui
+    dut.exp_in.value = xin
     dut.flash.sel.value = -1                     # the model loads a ROM when sel changes
     await ClockCycles(dut.clk, 1)
     dut.flash.sel.value = k
     await ClockCycles(dut.clk, 3)
     assert dut.uio_oe.value == 0, "the bidirectional pins must be inputs in reset"
     dut.rst_n.value = 1
-    m = Model(pc_bits=16); h = ChipHost(rom, ui); checks = 0
+    m = Model(pc_bits=16); h = ChipHost(rom, ui, xin); checks = 0
     for i in range(words):
         await ValueChange(dut.flash.words)       # the word has been read
         where = "rom %d word %d pc %04x" % (k, i, m.pc)
         assert int(dut.flash.word_addr.value) == 2 * m.pc, "%s: read at %x" % (where, int(dut.flash.word_addr.value))
         assert int(dut.uo_out.value) == (h.out[1] << 4) | h.out[0], "%s: uo_out %02x" % (where, int(dut.uo_out.value))
-        checks += 2
+        assert int(dut.expa.latch.value) >> 4 == sum(v << (4 * i) for i, v in enumerate(h.out[2:])), \
+            "%s: the output expander has %07x" % (where, int(dut.expa.latch.value) >> 4)
+        checks += 3
+        if i == 0:                               # the set-up after the reset
+            assert int(dut.expa.conf.value) == 1 and int(dut.expa.cfg.value) == int("55" * 7, 16), "%s: output expander set-up" % where
+            assert int(dut.expb.conf.value) == 1 and int(dut.expb.cfg.value) == int("ff" * 7, 16), "%s: input expander set-up" % where
+            assert str(dut.expa.drive.value) == "0" * 28, "%s: the outputs after the set-up: %s" % (where, dut.expa.drive.value)
         if not GL:
             c = dut.user_project.u_core
             got = (int(c.a.value), int(c.r0.value), int(c.r1.value), int(c.r2.value), int(c.r3.value),
@@ -117,6 +125,7 @@ async def run_rom(dut, k, rom, ui, words, stop_at_halt=False):
         if not pend: COVER[kind(rom[pc] & 0xFF)] += 1
         if stop_at_halt and not pend and m.pc == pc: break
     assert int(dut.flash.errors.value) == 0, "a flash command that is not 03h"
+    assert int(dut.expa.errors.value) == 0 and int(dut.expb.errors.value) == 0, "a bad frame to an expander"
     return checks, m, h
 
 
@@ -150,7 +159,7 @@ async def test_ports(dut):
     dut.ena.value = 1
     rom = pad(assemble("loop: IN 0\n OUT 1\n IN 1\n OUT 0\n BR loop\n"))
     write_roms([rom])
-    dut.rst_n.value = 0; dut.flash.sel.value = -1; dut.ui_in.value = 0
+    dut.rst_n.value = 0; dut.flash.sel.value = -1; dut.ui_in.value = 0; dut.exp_in.value = 0
     await ClockCycles(dut.clk, 1)
     dut.flash.sel.value = 0
     await ClockCycles(dut.clk, 3)
@@ -174,7 +183,7 @@ async def test_random(dut):
     write_roms(roms)
     total = 0
     for k, rom in enumerate(roms):
-        checks, m, h = await run_rom(dut, k, rom, rnd.randrange(256), WORDS)
+        checks, m, h = await run_rom(dut, k, rom, rnd.randrange(256), WORDS, xin=rnd.randrange(1 << 28))
         total += checks
     dut._log.info("instructions run: " + ", ".join("%s %d" % kv for kv in sorted(COVER.items())))
     for name in ("JMP", "JZ", "JNZ", "JC", "JNC", "CALL", "RET", "JPX", "LDM", "STM", "STN", "IN", "OUT", "shift", "branch", "alu"):

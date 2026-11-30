@@ -5,8 +5,8 @@
 A complete 4-bit computer in a Tiny Tapeout sky130 2x2 tile: the bit-serial
 [MicroCPU](https://github.com/kdp1965/ttsky26e-um-pettit-microcpu) core, which in its micro tile
 needs a host for everything but the arithmetic, together with that host: the program fetched
-from an SPI flash, 256 nibbles of memory, an 8-level call stack and input and output ports on
-the pins.
+from an SPI flash, 256 nibbles of memory, an 8-level call stack, input and output ports on
+the pins, and 56 more on two SPI port expanders.
 
 - [Read the documentation for the project](docs/info.md)
 
@@ -24,7 +24,7 @@ the pins.
 | Program | 65536 words in an SPI flash on `uio` (QSPI Pmod pinout), read with command `03h` |
 | Memory | 256 nibbles of latches, cleared by a reset |
 | Stack | 8 return addresses |
-| Ports | `IN 0`, `IN 1` = `ui_in`; `OUT 0`, `OUT 1` = `uo_out` |
+| Ports | `IN 0`, `IN 1` = `ui_in`; `OUT 0`, `OUT 1` = `uo_out`; `IN 2`..`8` and `OUT 2`..`8` = 28 inputs and 28 outputs on two MAX7301 expanders |
 | Speed | 39 clocks a word in sequence, 105 after a jump: 95,000 to 256,000 words a second at 10 MHz |
 
 ## Files

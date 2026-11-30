@@ -11,8 +11,8 @@ return addresses to a host outside the chip. Here that host is on the chip too:
 | Program | 65536 words in an SPI flash on the bidirectional pins (the Tiny Tapeout QSPI Pmod) |
 | Memory  | 256 nibbles, addressed by R1:R0 (`LDM`, `STM`) and by R3:R2 (`STN`). A reset clears it |
 | Stack   | 8 return addresses for `CALL` and `RET`; a ninth call overwrites the oldest |
-| Inputs  | `IN 0` reads `ui_in[3:0]`, `IN 1` reads `ui_in[7:4]`; ports 2 to 14 read 0 |
-| Outputs | `OUT 0` writes `uo_out[3:0]`, `OUT 1` writes `uo_out[7:4]`; ports 2 to 9 do nothing |
+| Inputs  | `IN 0` reads `ui_in[3:0]`, `IN 1` reads `ui_in[7:4]`; `IN 2` to `IN 8` read 28 pins of a MAX7301 port expander; ports 9 to 14 read 0 |
+| Outputs | `OUT 0` writes `uo_out[3:0]`, `OUT 1` writes `uo_out[7:4]`; `OUT 2` to `OUT 8` write 28 pins of a second MAX7301; port 9 does nothing |
 
 The CPU has a 4-bit accumulator A, four 4-bit registers R0 to R3, a carry flag C, a zero flag
 Z and a program counter, which is 16 bits here (12 in the micro tile). An instruction is 8 bits, a 4-bit opcode and a 4-bit operand,
@@ -35,8 +35,29 @@ For every word of the program the chip
 A word takes 39 clocks when it follows the one before and 105 after a jump: between 95,000
 and 256,000 words a second with a 10 MHz clock.
 
-After a reset the chip first clears the memory (1024 clocks) and then starts at address 0 with
-every register and flag cleared.
+After a reset the chip first clears the memory (1024 clocks), sets the port expanders up
+(about 800 clocks) and then starts at address 0 with every register and flag cleared.
+
+### The port expanders
+
+Two [MAX7301](https://www.analog.com/en/products/max7301.html) (the 28-port ones) can share the
+flash's SCK and MOSI, each with its own select, to give the program 28 more outputs and 28 more
+inputs. They are optional: without them `OUT 2` to `OUT 8` do nothing and `IN 2` to `IN 8` read
+whatever `uio[4]` is.
+
+| | Select | Ports | Pins |
+|---|---|---|---|
+| Output expander | `uio[6]` | `OUT 2` to `OUT 8` | port `p` is P(4p - 4) to P(4p - 1): `OUT 2` is P4 to P7, `OUT 8` is P28 to P31 |
+| Input expander  | `uio[7]` | `IN 2` to `IN 8`   | the same; its DOUT goes to `uio[4]` |
+
+Bit 0 of the nibble is the lowest pin. After a reset the chip makes every pin of the output
+expander an output and low, and every pin of the input expander an input with its pull-up, and
+takes both out of shutdown. `OUT` is one 16-bit frame and `IN` two; the flash is deselected
+for them, so the word after an `IN` or `OUT` to an expander starts a new read (about 100 clocks
+more).
+
+A MAX7301 always drives its DOUT, which is why the input expander has its own pin instead of
+sharing the flash's MISO. The output expander's DOUT is not connected.
 
 ### Instructions
 
@@ -108,14 +129,24 @@ against the reference model.
 
 ## External hardware
 
-The [QSPI Pmod](https://github.com/mole99/qspi-pmod) (or any SPI flash that has the `03h` read
-command) on the bidirectional pins:
+An SPI flash that has the `03h` read command on the bidirectional pins, with the pinout of the
+[QSPI Pmod](https://github.com/mole99/qspi-pmod), and optionally the two MAX7301:
 
 | Pin | |
 |---|---|
 | `uio[0]` | flash CS (output) |
-| `uio[1]` | flash MOSI (output) |
+| `uio[1]` | MOSI (output): the flash and both expanders |
 | `uio[2]` | flash MISO (input) |
-| `uio[3]` | flash SCK (output) |
-| `uio[4]`, `uio[5]` | high: the flash's WP and HOLD |
-| `uio[6]`, `uio[7]` | high: the selects of the Pmod's two RAMs, which are not used |
+| `uio[3]` | SCK (output): the flash and both expanders |
+| `uio[4]` | DOUT of the input expander (input) |
+| `uio[5]` | high: the flash's HOLD |
+| `uio[6]` | CS of the output expander (output) |
+| `uio[7]` | CS of the input expander (output) |
+
+The three selects need pull-ups, because the pins are inputs while the chip is in reset.
+
+The QSPI Pmod itself can hold the program. Its two RAMs are then selected by `uio[6]` and
+`uio[7]` and receive the expanders' 16-bit frames (the set-up after a reset, and any `IN` or
+`OUT` to ports 2 to 8); none of those is a complete RAM command, so they should be ignored,
+but that has not been tried. The flash's WP on `uio[4]` is left undriven, which reading does
+not need.

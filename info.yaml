@@ -45,13 +45,13 @@ pinout:
 
   # Bidirectional pins
   uio[0]: "flash CS (out)"
-  uio[1]: "flash MOSI (out)"
+  uio[1]: "MOSI (out)"
   uio[2]: "flash MISO (in)"
-  uio[3]: "flash SCK (out)"
-  uio[4]: "high (flash WP)"
+  uio[3]: "SCK (out)"
+  uio[4]: "input expander DOUT (in)"
   uio[5]: "high (flash HOLD)"
-  uio[6]: "high (QSPI Pmod RAM A select)"
-  uio[7]: "high (QSPI Pmod RAM B select)"
+  uio[6]: "output expander CS (out)"
+  uio[7]: "input expander CS (out)"
 
 # Do not change!
 yaml_version: 6
