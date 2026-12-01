@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+// The Tiny Tapeout FPGA breakout's top (tt-support-tools fpga/tt_fpga_top.v)
+// for the MicroComputer: the bidirectional pins through tristate buffers.
+`default_nettype none
+
+module tt_fpga_top (
+    input  wire [7:0] ui_in,
+    output wire [7:0] uo_out,
+    inout  wire [7:0] uio,
+    input  wire       clk,
+    input  wire       rst_n
+);
+  wire [7:0] uio_in;
+  wire [7:0] uio_out;
+  wire [7:0] uio_oe;
+
+  SB_IO #(
+      .PIN_TYPE(6'b1010_01)
+  ) uio_pin[7:0] (
+      .PACKAGE_PIN(uio),
+      .OUTPUT_ENABLE(uio_oe),
+      .D_OUT_0(uio_out),
+      .D_IN_0(uio_in)
+  );
+
+  tt_um_pettit_microcomputer user_project (
+      .ui_in  (ui_in),
+      .uo_out (uo_out),
+      .uio_in (uio_in),
+      .uio_out(uio_out),
+      .uio_oe (uio_oe),
+      .ena    (1'b1),
+      .clk    (clk),
+      .rst_n  (rst_n)
+  );
+endmodule

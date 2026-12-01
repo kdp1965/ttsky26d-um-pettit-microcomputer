@@ -39,6 +39,9 @@ the pins, and 56 more on two SPI port expanders.
 | `tools/mkflash.py` | a program to a flash image |
 | `examples/blink.asm` | a counter on the outputs |
 | `test/` | the cocotb bench: the MicroCPU's test programs and 60 random ROMs, at RTL and gate level |
+| `tools/chiphost.py` | the model of the host logic, with `microcpu.py`'s model of the core |
+| `fpga/` | the design on the Tiny Tapeout FPGA breakout: `make`, `make upload` (its memory is flip-flops there) |
+| `host/board_test.py` | tests on the FPGA breakout or the chip, with a QSPI Pmod, through the demo board's RP2350 |
 | `harden/` | a local LibreLane harden: `make harden TAG=t1` |
 | `local_build/` | the GDS, LEF and netlist of the local harden, which the gds workflow publishes |
 
@@ -47,6 +50,16 @@ the pins, and 56 more on two SPI port expanders.
 `cd test && make` (RTL) or `make GATES=yes` with the hardened netlist in
 `test/gate_level_netlist.v`. Every word the chip reads from the flash is checked against the
 model: its address, the output pins, and at RTL every register and flag.
+
+## On the FPGA breakout
+
+`make -C fpga upload` builds the bitstream (3166 of the iCE40UP5K's 5280 logic cells) and copies
+it to the demo board. With a QSPI Pmod on the bidirectional header, `python3 host/board_test.py`
+writes each test program to the Pmod's flash from the RP2350 while the design is in reset, runs
+it, and compares with the model: the output pins, the input ports, the timer against the clock,
+a jump and a call above address 4095, and in debug mode 150 single steps and the registers at
+the end of six programs. All of it passes at 10, 20 and 25 MHz. The tests overwrite four 4 KB
+sectors of the flash; `--backup FILE` saves them first and `--restore FILE` puts them back.
 
 ## What is Tiny Tapeout?
 

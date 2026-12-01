@@ -114,7 +114,13 @@ module tt_um_pettit_microcomputer (
   reg  [7:0] waddr;
   reg  [3:0] wdata;
   wire [3:0] rdata;
+`ifdef FPGA
+  // An FPGA has no latches worth the name: fpga/microcomputer_ram_ff.v keeps
+  // the 256 nibbles in flip-flops, written on the clock while `we` is high.
+  microcomputer_ram_ff u_ram (.clk(clk), .we(we), .waddr(waddr), .wdata(wdata), .raddr({r1, r0}), .rdata(rdata));
+`else
   microcomputer_ram u_ram (.we(we), .waddr(waddr), .wdata(wdata), .raddr({r1, r0}), .rdata(rdata));
+`endif
 
   // ---- the flash ------------------------------------------------------------
   reg         cs_n, sck;

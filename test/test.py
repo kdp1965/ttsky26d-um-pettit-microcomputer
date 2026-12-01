@@ -15,42 +15,12 @@ from cocotb.triggers import ClockCycles, ValueChange
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from microcpu import Model, assemble  # noqa: E402
+from chiphost import ChipHost  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GL = os.environ.get("GATES") == "yes"
 N_RANDOM = int(os.environ.get("N_RANDOM", "60"))
 WORDS = int(os.environ.get("WORDS", "250"))
-
-
-class ChipHost:
-    """What the chip does for the core: the memory, the 8-entry stack that wraps, IN 0 and 1, OUT 0 and 1 on
-    the pins, IN 2..8 and OUT 2..8 on the expanders (xin: the 28 pins of the input one)."""
-
-    def __init__(self, rom, ui, xin=0):
-        self.rom = rom; self.mem = [0] * 256; self.out = [0] * 9; self.ui = ui; self.xin = xin
-        self.stk = [0] * 8; self.sp = 0; self.last = 0
-
-    def present(self, m):
-        w = self.rom[m.pc]
-        if m.pend:
-            if self.last == 0xF6: self.sp = (self.sp - 1) & 7; return self.stk[self.sp]
-            if self.last == 0xF7: return (m.pc & 0xF000) | (m.a << 8) | m.port
-            return w
-        w &= 0xFF
-        if w >> 4 == 0xE:
-            p = w & 15
-            w = 0xE0 | (self.mem[m.port] if p == 15 else self.ui & 15 if p == 0 else self.ui >> 4 if p == 1 else
-                        (self.xin >> (4 * (p - 2))) & 15 if p <= 8 else 0)
-        if w == 0xF5: self.stk[self.sp] = (m.pc + 2) & 0xFFFF; self.sp = (self.sp + 1) & 7
-        self.last = w
-        return w
-
-    def took(self, ui, pend, m):
-        if not pend and ui >> 4 == 9 and ui & 15 >= 4:
-            n = ui & 15
-            if n == 15: self.mem[m.port] = m.a
-            elif n == 14: self.mem[m.port2] = m.a
-            elif n <= 12: self.out[n - 4] = m.a
 
 
 COVER = collections.Counter()
