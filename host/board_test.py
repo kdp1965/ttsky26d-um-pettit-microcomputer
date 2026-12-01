@@ -3,7 +3,7 @@
 """board_test.py - test tt_um_pettit_microcomputer on the Tiny Tapeout FPGA breakout (or the chip)
 with a QSPI Pmod on the bidirectional header, through the demo board's RP2350.
 
-    python3 host/board_test.py [--port /dev/cu.usbmodemXXXX] [--freq 10000000] [--backup FILE | --restore FILE]
+    python3 host/board_test.py [--port /dev/cu.usbmodemXXXX] [--freq 10000000] [--pmod] [--backup FILE | --restore FILE]
 
 It needs mpremote, and on the FPGA breakout the bitstream on the board (make -C fpga upload).
 For each test it holds the design in reset (its bidirectional pins are inputs then), writes a
@@ -15,7 +15,10 @@ program to the Pmod's flash from the RP2350, lets go of the pins and runs the de
     other test programs run to their halt and their registers read there.
 
 The flash sectors it writes (SECTORS below) are overwritten: --backup saves them first.
-The expanders are not tested: the Pmod has its two RAMs on those selects.
+The expanders are not there on a QSPI Pmod (it has its two RAMs on those selects).  --pmod is for
+the FPGA breakout with the bitstream that has the Pmod FPGA's I/O beside the MicroComputer
+(make -C fpga pmod upload): the same tests, and the expanders through the host's link on uio[4]
+(HDAT) and uio[5] (HCLK): see pmod/README.md.
 """
 import argparse
 import os
@@ -61,6 +64,9 @@ def build_tests():
     tests.append(dict(kind="out", name="16-bit PC", img=img, want=0x69))
     # the input ports
     tests.append(dict(kind="ports", name="ports", img=image(assemble("loop: IN 0\n OUT 1\n IN 1\n OUT 0\n BR loop"))))
+    # the expanders (--pmod): IN 2..8 -> OUT 2..8, the pins through the link
+    loop = assemble("loop:" + "".join(" IN %d\n OUT %d\n" % (p, p) for p in range(2, 9)) + " BR loop\n")
+    tests.append(dict(kind="pmod", name="expanders", img=image(loop)))
     # the timer
     tests.append(dict(kind="timer", name="timer", img=image(assemble("OUT 9\n loop: IN 11\n OUT 0\n IN 10\n OUT 1\n BR loop"))))
     # debug: single steps of call.asm
@@ -84,12 +90,15 @@ from ttboard.boot.demoboard_detect import DemoboardDetect
 from ttboard.demoboard import DemoBoard
 from ttboard.mode import RPMode
 DemoboardDetect.probe(); tt = DemoBoard()
-tt.shuttle.%(top)s.enable()
+tt.shuttle.%(top)s%(suffix)s.enable()
 tt.clock_project_stop(); tt.mode = RPMode.ASIC_RP_CONTROL
 tt.reset_project(True)
 UIO = 25                                   # GPIO of uio[0] on TTDBv3; the next seven follow
 FREQ = %(freq)d
+PMOD = %(pmod)d                            # 1: uio[4] and uio[5] are the link to the Pmod FPGA's I/O
 spi = None
+HD = Pin(UIO + 4, Pin.OUT, value=1) if PMOD else None
+HC = Pin(UIO + 5, Pin.OUT, value=1) if PMOD else None
 
 def take():
     """the design is in reset and has let go of the pins: drive the flash from here"""
@@ -99,7 +108,29 @@ def take():
     spi = SoftSPI(baudrate=400000, polarity=0, phase=0, sck=Pin(UIO + 3), mosi=Pin(UIO + 1), miso=Pin(UIO + 2))
 
 def give():
-    for p in range(8): Pin(UIO + p, Pin.IN)
+    for p in range(8):
+        if PMOD and p in (4, 5): Pin(UIO + p, Pin.OUT, value=1)       # the link's wires idle high
+        else: Pin(UIO + p, Pin.IN)
+
+# the link (pmod/pmod_host_link.v): HDAT changes while HCLK is low
+def lbits(v, n):
+    for i in range(n - 1, -1, -1):
+        HD((v >> i) & 1); HC(1); HC(0)
+
+def lstart(cmd):
+    HD.init(Pin.OUT, value=1); HC(1); HD(0); HC(0); lbits(cmd, 8)
+
+def lstop():
+    HD.init(Pin.OUT, value=0); HC(1); HD(1)
+
+def lwrite(reg, v):
+    lstart(reg); lbits(v, 32); lstop()
+
+def lread(reg):
+    lstart(0x80 | reg); HD.init(Pin.IN, Pin.PULL_UP); HC(1); HC(0); v = 0
+    for i in range(32):
+        HC(1); v = (v << 1) | HD.value(); HC(0)
+    lstop(); return v
 
 def xfer(tx, n=0):
     cs(0); spi.write(bytes(tx)); r = spi.read(n) if n else b''; cs(1); return r
@@ -158,6 +189,26 @@ for v in (0x00, 0xFF, 0x5A, 0xA5, 0x81, 0x7E, 0x13, 0xC6):
     got = uo(); want = ((v & 15) << 4) | (v >> 4)
     if got != want: bad.append('%%02x->%%02x' %% (v, got))
 check(%(name)r, ok and not bad, 'wrong: ' + ' '.join(bad) if bad else '8 values')
+'''
+
+T_PMOD = r'''
+ok = load(%(img)r); bad = []
+def want(what, got, w):
+    if got != w: bad.append('%%s %%08x, expected %%08x' %% (what, got, w))
+want('id', lread(15), 0x73010001)
+lwrite(2, 0xFFFFFFFF); want('pins of B', lread(2), 0xFFFFFFF0)
+lwrite(2, 0x12345678); want('pins of B', lread(2), 0x12345670)
+lwrite(2, 0)
+start(0); time.sleep_ms(20)                  # the memory and the expanders' set-up
+want('outputs of A', lread(1), 0xFFFFFFF0); want('outputs of B', lread(3), 0); want('pull-ups of B', lread(4), 0xFFFFFFF0)
+n = 0; x = 0x1234567
+for i in range(40):
+    v = (0xFFFFFFF, 0, 0x5A5A5A5, 0xA5A5A5A, 1, 1 << 27)[i] if i < 6 else x
+    x = (x * 1103515245 + 12345) & 0xFFFFFFF
+    lwrite(2, v << 4); time.sleep_ms(5)      # the loop is about 2000 clocks
+    got = lread(0); n += 1
+    if got != v << 4 and len(bad) < 4: bad.append('pins of B %%07x -> pins of A %%07x' %% (v, got >> 4))
+check(%(name)r, ok and not bad, '; '.join(bad) if bad else 'the set-up, and %%d values IN 2..8 -> OUT 2..8 through the link' %% n)
 '''
 
 T_TIMER = r'''
@@ -235,8 +286,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default="auto"); ap.add_argument("--freq", type=int, default=10000000)
     ap.add_argument("--backup"); ap.add_argument("--restore"); ap.add_argument("--only", default="")
+    ap.add_argument("--pmod", action="store_true")
     a = ap.parse_args()
-    head = BOARD % dict(top=TOP, freq=a.freq)
+    head = BOARD % dict(top=TOP, freq=a.freq, pmod=int(a.pmod), suffix="_pmod" if a.pmod else "")
     if a.backup:
         out = run_on_board(a.port, head + BACKUP % dict(sectors=SECTORS)); data = {}
         for line in out.splitlines():
@@ -253,9 +305,10 @@ def main():
     script = head; debug = False
     for t in build_tests():
         if a.only and a.only not in t["name"]: continue
+        if t["kind"] == "pmod" and not a.pmod: continue
         if t["kind"] in ("step", "final") and not debug: script += T_DEBUG; debug = True
         if t["kind"] == "final": t["wait"] = 100 + t["words"] * 110 * 1000 // a.freq
-        script += {"out": T_OUT, "ports": T_PORTS, "timer": T_TIMER, "step": T_STEP, "final": T_FINAL}[t["kind"]] % t
+        script += {"out": T_OUT, "ports": T_PORTS, "pmod": T_PMOD, "timer": T_TIMER, "step": T_STEP, "final": T_FINAL}[t["kind"]] % t
     script += "\nprint('RESULT %d failures' % fails)\n"
     out = run_on_board(a.port, script)
     lines = [l for l in out.splitlines() if l.startswith(("ok ", "FAIL", "RESULT", "Traceback", "  File")) or "Error" in l]

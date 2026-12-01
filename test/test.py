@@ -98,6 +98,7 @@ async def run_rom(dut, k, rom, ui, words, stop_at_halt=False, xin=0):
         if stop_at_halt and not pend and m.pc == pc: break
     assert int(dut.flash.errors.value) == 0, "a flash command that is not 03h"
     assert int(dut.expa.errors.value) == 0 and int(dut.expb.errors.value) == 0, "a bad frame to an expander"
+    assert int(dut.emu_bad.value) == 0, "pmod/max7301_emu.v differs from the model of the MAX7301"
     return checks, m, h
 
 
@@ -276,4 +277,81 @@ async def test_timer(dut):
             k = (clk_at - t0 + 600) // period
             assert val == k & 15 and abs(clk_at - (t0 + k * period)) < 1200, "IN %d was %d at clock %d (cleared at %d)" % (9 + port, val, clk_at, t0)
             checks += 1
+    dut._log.info("%d checks, 0 failures" % checks)
+
+
+# ---- the Pmod FPGA's I/O (pmod/pmod_io.v) in place of the models ----------------------------------
+async def link_bits(dut, bits):
+    """host -> link, HDAT changing while HCLK is low"""
+    for b in bits:
+        dut.hdat.value = b; await ClockCycles(dut.clk, 4)
+        dut.hclk.value = 1; await ClockCycles(dut.clk, 4)
+        dut.hclk.value = 0; await ClockCycles(dut.clk, 4)
+
+
+async def link_start(dut, read, reg):
+    dut.hclk.value = 1; dut.hdat.value = 1; await ClockCycles(dut.clk, 4)
+    dut.hdat.value = 0; await ClockCycles(dut.clk, 4)
+    dut.hclk.value = 0; await ClockCycles(dut.clk, 4)
+    await link_bits(dut, [read, 0, 0, 0] + [(reg >> i) & 1 for i in (3, 2, 1, 0)])
+
+
+async def link_stop(dut):
+    dut.hdat.value = 0; await ClockCycles(dut.clk, 4)
+    dut.hclk.value = 1; await ClockCycles(dut.clk, 4)
+    dut.hdat.value = 1; await ClockCycles(dut.clk, 4)
+
+
+async def link_write(dut, reg, v):
+    await link_start(dut, 0, reg)
+    await link_bits(dut, [(v >> i) & 1 for i in range(31, -1, -1)])
+    await link_stop(dut)
+
+
+async def link_read(dut, reg):
+    await link_start(dut, 1, reg)
+    await link_bits(dut, [1])                    # the turn-round clock, the wire let go
+    v = 0
+    for i in range(32):
+        dut.hclk.value = 1; await ClockCycles(dut.clk, 4)
+        assert int(dut.pmod_hdat_oe.value) == 1, "the link does not drive bit %d of a read" % i
+        v = (v << 1) | int(dut.hdat_wire.value)
+        dut.hclk.value = 0; await ClockCycles(dut.clk, 4)
+    assert int(dut.pmod_hdat_oe.value) == 0, "the link still drives after a read"
+    await link_stop(dut)
+    return v
+
+
+@cocotb.test()
+async def test_pmod(dut):
+    """pmod_io: IN 2..8 -> OUT 2..8 through its two expanders, the 56 pins read and written by the host's link."""
+    cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())
+    dut.ena.value = 1
+    rom = pad(assemble("loop:" + "".join(" IN %d\n OUT %d\n" % (p, p) for p in range(2, 9)) + " BR loop\n"))
+    write_roms([rom])
+    dut.rst_n.value = 0; dut.flash.sel.value = -1; dut.ui_in.value = 0; dut.exp_in.value = 0; dut.use_pmod.value = 1
+    await ClockCycles(dut.clk, 1)
+    dut.flash.sel.value = 0
+    await ClockCycles(dut.clk, 3)
+    checks = 0
+    assert await link_read(dut, 15) == 0x73010001; checks += 1
+    await link_write(dut, 2, 0xFFFFFFFF)         # bits 3..0 are not there
+    assert await link_read(dut, 2) == 0xFFFFFFF0; checks += 1
+    await link_write(dut, 2, 0)
+    # (the expanders have no reset, like the part: they are still set up from the tests before)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 3000)             # the memory and the set-up
+    assert await link_read(dut, 1) == 0xFFFFFFF0, "A's ports are not all outputs"
+    assert await link_read(dut, 3) == 0 and await link_read(dut, 4) == 0xFFFFFFF0, "B's ports are not all inputs with pull-ups"
+    checks += 3
+    rnd = random.Random(7)
+    for v in [0xFFFFFFF, 0, 0x5A5A5A5, 0xA5A5A5A, 1, 1 << 27] + [rnd.randrange(1 << 28) for _ in range(10)]:
+        await link_write(dut, 2, v << 4)
+        for _ in range(40): await ValueChange(dut.flash.words)       # more than twice round the loop
+        got = await link_read(dut, 0)
+        assert got == v << 4, "pins of B %07x -> pins of A %07x" % (v, got >> 4)
+        checks += 1
+    await link_write(dut, 5, 0x12345670)
+    assert await link_read(dut, 5) == 0x12345670; checks += 1
+    dut.use_pmod.value = 0
     dut._log.info("%d checks, 0 failures" % checks)

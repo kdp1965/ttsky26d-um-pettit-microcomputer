@@ -47,12 +47,48 @@ module tb ();
   wire expb_csn = uio_oe[7] ? uio_out[7] : 1'b1;
   wire expa_dout, expb_dout;
   reg  [27:0] exp_in;           // the pins P4..P31 of the input expander
-  assign uio_in = {3'b111, expb_dout, 1'b1, flash_miso, 2'b11};
+  reg  use_pmod;                // 1: uio[4] comes from pmod_io instead of the model
+  wire pmod_dout;
+  assign uio_in = {3'b111, use_pmod ? pmod_dout : expb_dout, 1'b1, flash_miso, 2'b11};
 
   max7301_model expa (.csn(expa_csn), .sck(flash_sck), .din(flash_mosi), .dout(expa_dout), .pins(28'd0));
   max7301_model expb (.csn(expb_csn), .sck(flash_sck), .din(flash_mosi), .dout(expb_dout), .pins(exp_in));
 
   spiflash_model flash (.csn(flash_csn), .sck(flash_sck), .mosi(flash_mosi), .miso(flash_miso));
+
+  // The Pmod FPGA's expanders (pmod/max7301_emu.v) hear the same frames as the models and must
+  // agree with them: DOUT at every rising edge of SCK in a frame, and the registers whenever the
+  // flash is selected again.
+  wire emua_dout, emub_dout;
+  wire [31:4] emua_out, emua_oe, emua_pu, emub_out, emub_oe, emub_pu;
+  max7301_emu emua (.csn(expa_csn), .sck(flash_sck), .din(flash_mosi), .dout(emua_dout),
+                    .pin_in(28'd0), .pin_out(emua_out), .pin_oe(emua_oe), .pin_pu(emua_pu));
+  max7301_emu emub (.csn(expb_csn), .sck(flash_sck), .din(flash_mosi), .dout(emub_dout),
+                    .pin_in(exp_in), .pin_out(emub_out), .pin_oe(emub_oe), .pin_pu(emub_pu));
+  integer emu_bad, emu_checks;
+  initial begin emu_bad = 0; emu_checks = 0; use_pmod = 1'b0; end
+  always @(posedge flash_sck) begin
+    if (expa_csn === 1'b0) begin emu_checks = emu_checks + 1; if (emua_dout !== expa.dout) emu_bad = emu_bad + 1; end
+    if (expb_csn === 1'b0) begin emu_checks = emu_checks + 1; if (emub_dout !== expb.dout) emu_bad = emu_bad + 1; end
+  end
+  integer q;
+  always @(negedge flash_csn) if (rst_n === 1'b1) begin
+    emu_checks = emu_checks + 1;
+    if (emua.run !== expa.conf[0] || emua.cfg !== expa.cfg || emua.latch !== expa.latch[31:4]) emu_bad = emu_bad + 1;
+    if (emub.run !== expb.conf[0] || emub.cfg !== expb.cfg || emub.latch !== expb.latch[31:4]) emu_bad = emu_bad + 1;
+    for (q = 0; q < 28; q = q + 1) begin
+      if (emua_oe[q+4] ? (expa.drive[q] !== emua_out[q+4]) : (expa.drive[q] !== 1'bz)) emu_bad = emu_bad + 1;
+      if (emub_oe[q+4] ? (expb.drive[q] !== emub_out[q+4]) : (expb.drive[q] !== 1'bz)) emu_bad = emu_bad + 1;
+    end
+  end
+
+  // The whole of the Pmod FPGA's I/O (pmod/pmod_io.v) on the same pins, with the host's two wires.
+  reg  hclk, hdat;              // the host's side (hdat: 1 also lets go of the wire)
+  wire pmod_hdat_o, pmod_hdat_oe;
+  wire hdat_wire = pmod_hdat_oe ? pmod_hdat_o : hdat;
+  initial begin hclk = 1'b1; hdat = 1'b1; end
+  pmod_io pmod (.clk(clk), .sck(flash_sck), .mosi(flash_mosi), .csn_a(expa_csn), .csn_b(expb_csn), .dout_b(pmod_dout),
+                .hclk(hclk), .hdat_i(hdat_wire), .hdat_o(pmod_hdat_o), .hdat_oe(pmod_hdat_oe));
 
 endmodule
 

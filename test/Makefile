@@ -34,6 +34,9 @@ endif
 # Allow sharing configuration between design and testbench via `include`:
 COMPILE_ARGS 		+= -I$(SRC_DIR)
 
+# The Pmod FPGA's I/O (always RTL), which listens beside the bench's models:
+VERILOG_SOURCES += $(PWD)/../pmod/max7301_emu.v $(PWD)/../pmod/pmod_host_link.v $(PWD)/../pmod/pmod_io.v
+
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb

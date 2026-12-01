@@ -61,6 +61,13 @@ a jump and a call above address 4095, and in debug mode 150 single steps and the
 the end of six programs. All of it passes at 10, 20 and 25 MHz. The tests overwrite four 4 KB
 sectors of the flash; `--backup FILE` saves them first and `--restore FILE` puts them back.
 
+## The Pmod's I/O in an FPGA
+
+[pmod/](pmod/README.md) has the two port expanders as logic for a small FPGA on the Pmod, speaking
+the MAX7301's protocol, and a two-wire link through which the demo board's RP2350 reads and writes
+their pins. `make -C fpga pmod` builds it into the breakout's FPGA beside the MicroComputer, and
+`host/board_test.py --pmod` tests the two together.
+
 ## What is Tiny Tapeout?
 
 Tiny Tapeout is an educational project that makes it easier and cheaper than ever to get
