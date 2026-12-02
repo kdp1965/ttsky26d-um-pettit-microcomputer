@@ -32,10 +32,21 @@
 //
 // The pins are sampled by the rising edge of CS without a synchronizer, as
 // the part's own input latch is.
+//
+// MODE leaves out what a board with fixed directions does not need:
+//   0  the whole part
+//   1  outputs only: the ports are outputs from the moment the configuration
+//      register takes the part out of shutdown.  No port configuration, no
+//      reads: DOUT is 0.
+//   2  inputs only, with pull-ups: no configuration and no latches; writes do
+//      nothing.  A read gives the pins (and 0 for every other register); the
+//      first 8 bits of DOUT are 0 instead of the echo.
 
 `default_nettype none
 
-module max7301_emu (
+module max7301_emu #(
+    parameter MODE = 0
+) (
     input  wire        csn,       // chip select, active low
     input  wire        sck,
     input  wire        din,
@@ -64,13 +75,14 @@ module max7301_emu (
     dout  = 1'b0;
   end
 
-  wire [55:0] cfg = cfgx ^ {28{2'b10}};
+  wire [55:0] cfg = (MODE == 1) ? {28{2'b01}} : (MODE == 2) ? {28{2'b11}} : cfgx ^ {28{2'b10}};
+  wire        on = (MODE == 2) ? 1'b1 : run;
 
   genvar g;
   generate
     for (g = 4; g < 32; g = g + 1) begin : g_port
-      assign pin_oe[g] = run & (cfg[2*(g-4)+:2] == 2'b01);
-      assign pin_pu[g] = run & (cfg[2*(g-4)+:2] == 2'b11);
+      assign pin_oe[g] = on & (cfg[2*(g-4)+:2] == 2'b01);
+      assign pin_pu[g] = on & (cfg[2*(g-4)+:2] == 2'b11);
     end
   endgenerate
   assign pin_out = latch;
@@ -92,8 +104,8 @@ module max7301_emu (
   // After the rising edge n of a frame the part's DOUT is bit 15 - n of what
   // CS loaded, and after the 16th it is the first bit of this frame.
   always @(negedge sck)
-    if (!csn)
-      dout <= (cnt == 4'd0) ? sr[15] : hold[4'd15-cnt];
+    if (!csn && MODE != 1)
+      dout <= (cnt == 4'd0) ? (MODE == 0 && sr[15]) : hold[4'd15-cnt];
 
   // ---- the frame is executed: the rising edge of CS -----------------------
   wire [6:0] a = sr[14:8];
@@ -110,9 +122,9 @@ module max7301_emu (
   reg  [ 7:0] rd;
   always @* begin
     rd = 8'h00;
-    if (a_conf)
+    if (a_conf && MODE == 0)
       rd = {tdet, 6'd0, run};
-    else if (a_cfg)
+    else if (a_cfg && MODE == 0)
       rd = cfg[8*cfg_n+:8];
     else if (a_one)
       rd = {7'd0, level_sh[0]};
@@ -125,17 +137,22 @@ module max7301_emu (
   wire [39:0] w_data = {32'd0, sr[7:0]} << port;
 
   always @(posedge csn) begin
-    hold <= sr;
-    if (sr[15])
-      hold[7:0] <= rd;
-    else begin
-      if (a_conf) begin
-        run  <= sr[0];
+    if (MODE == 0)
+      hold <= sr;
+    if (sr[15]) begin
+      if (MODE != 1)
+        hold[7:0] <= rd;
+    end else begin
+      if (MODE == 2)
+        hold[7:0] <= 8'h00;                   // (the part echoes a write's data)
+      if (a_conf && MODE != 2)
+        run <= sr[0];
+      if (a_conf && MODE == 0)
         tdet <= sr[7];
-      end
-      if (a_cfg)
+      if (a_cfg && MODE == 0)
         cfgx[8*cfg_n+:8] <= sr[7:0] ^ 8'hAA;
-      latch <= (latch & ~w_mask[31:4]) | (w_data[31:4] & w_mask[31:4]);
+      if (MODE != 2)
+        latch <= (latch & ~w_mask[31:4]) | (w_data[31:4] & w_mask[31:4]);
     end
   end
 endmodule

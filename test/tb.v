@@ -65,17 +65,29 @@ module tb ();
                     .pin_in(28'd0), .pin_out(emua_out), .pin_oe(emua_oe), .pin_pu(emua_pu));
   max7301_emu emub (.csn(expb_csn), .sck(flash_sck), .din(flash_mosi), .dout(emub_dout),
                     .pin_in(exp_in), .pin_out(emub_out), .pin_oe(emub_oe), .pin_pu(emub_pu));
+  // and the two halves pmod_io uses: outputs only, inputs only (whose DOUT has only the data)
+  wire emuaf_dout, emubf_dout;
+  wire [31:4] emuaf_out, emuaf_oe, emuaf_pu, emubf_out, emubf_oe, emubf_pu;
+  max7301_emu #(.MODE(1)) emuaf (.csn(expa_csn), .sck(flash_sck), .din(flash_mosi), .dout(emuaf_dout),
+                    .pin_in(28'd0), .pin_out(emuaf_out), .pin_oe(emuaf_oe), .pin_pu(emuaf_pu));
+  max7301_emu #(.MODE(2)) emubf (.csn(expb_csn), .sck(flash_sck), .din(flash_mosi), .dout(emubf_dout),
+                    .pin_in(exp_in), .pin_out(emubf_out), .pin_oe(emubf_oe), .pin_pu(emubf_pu));
   integer emu_bad, emu_checks;
   initial begin emu_bad = 0; emu_checks = 0; use_pmod = 1'b0; end
   always @(posedge flash_sck) begin
     if (expa_csn === 1'b0) begin emu_checks = emu_checks + 1; if (emua_dout !== expa.dout) emu_bad = emu_bad + 1; end
     if (expb_csn === 1'b0) begin emu_checks = emu_checks + 1; if (emub_dout !== expb.dout) emu_bad = emu_bad + 1; end
+    if (expb_csn === 1'b0 && emub.cnt >= 4'd8 && emub.hold[15]) begin      // the data of a read
+      emu_checks = emu_checks + 1; if (emubf_dout !== expb.dout) emu_bad = emu_bad + 1;
+    end
   end
   integer q;
   always @(negedge flash_csn) if (rst_n === 1'b1) begin
     emu_checks = emu_checks + 1;
     if (emua.run !== expa.conf[0] || emua.cfg !== expa.cfg || emua.latch !== expa.latch[31:4]) emu_bad = emu_bad + 1;
     if (emub.run !== expb.conf[0] || emub.cfg !== expb.cfg || emub.latch !== expb.latch[31:4]) emu_bad = emu_bad + 1;
+    if (emuaf.latch !== expa.latch[31:4] || emuaf_oe !== emua_oe || emuaf_out !== emua_out) emu_bad = emu_bad + 1;
+    if (emubf_oe !== emub_oe || emubf_pu !== emub_pu) emu_bad = emu_bad + 1;
     for (q = 0; q < 28; q = q + 1) begin
       if (emua_oe[q+4] ? (expa.drive[q] !== emua_out[q+4]) : (expa.drive[q] !== 1'bz)) emu_bad = emu_bad + 1;
       if (emub_oe[q+4] ? (expb.drive[q] !== emub_out[q+4]) : (expb.drive[q] !== 1'bz)) emu_bad = emu_bad + 1;

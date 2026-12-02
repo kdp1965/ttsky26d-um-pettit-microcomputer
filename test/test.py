@@ -351,7 +351,5 @@ async def test_pmod(dut):
         got = await link_read(dut, 0)
         assert got == v << 4, "pins of B %07x -> pins of A %07x" % (v, got >> 4)
         checks += 1
-    await link_write(dut, 5, 0x12345670)
-    assert await link_read(dut, 5) == 0x12345670; checks += 1
     dut.use_pmod.value = 0
-    dut._log.info("%d checks, 0 failures" % checks)
+    dut._log.info("%d checks, 0 failures (and %d of the expanders against the models in all the tests)" % (checks, int(dut.emu_checks.value)))

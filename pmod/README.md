@@ -9,9 +9,9 @@ Nothing here depends on the MicroComputer's sources: the only connections are th
 
 | file | what |
 |---|---|
-| `max7301_emu.v` | one MAX7301 (28 ports, P4..P31): the SPI protocol, the configuration, port configuration, single-port and 8-port registers; the ports as `pin_in`, `pin_out`, `pin_oe`, `pin_pu`. Clocked by SCLK and CS only, like the part. No transition detection. |
+| `max7301_emu.v` | one MAX7301 (28 ports, P4..P31): the SPI protocol, the configuration, port configuration, single-port and 8-port registers; the ports as `pin_in`, `pin_out`, `pin_oe`, `pin_pu`. Clocked by SCLK and CS only, like the part. No transition detection. `MODE` 1 is the outputs-only half and 2 the inputs-only half, for a board whose directions are fixed. |
 | `pmod_host_link.v` | two wires from a host to sixteen 32-bit registers |
-| `pmod_io.v` | two expanders and the link, the 56 pins being the link's registers |
+| `pmod_io.v` | the two expanders (one outputs only, one inputs only) and the link, the 56 pins being the link's registers |
 | `tb_emu.v` | a bench for the expander's registers the MicroComputer does not use |
 
 ## The Pmod's signals
@@ -44,11 +44,10 @@ be as slow as it likes.
 | register | | port p is bit p; bits 3..0 are 0 |
 |---|---|---|
 | 0 | read | the pins expander A drives high |
-| 1 | read | the pins expander A drives |
+| 1 | read | the pins expander A drives: all, once the chip has set it up |
 | 2 | read, write | the levels on the pins of expander B |
-| 3 | read | the pins expander B drives |
-| 4 | read | the pins of expander B with their pull-up on |
-| 5 | read, write | the levels on the pins of expander A where it does not drive |
+| 3 | read | the pins expander B drives: none |
+| 4 | read | the pins of expander B with their pull-up on: all |
 | 15 | read | 73010001h |
 
 ## On the Tiny Tapeout FPGA breakout
