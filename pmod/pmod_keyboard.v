@@ -8,16 +8,16 @@
 //
 //   kind   0 no key, 1 a digit, 2 an operator, 3 a command, 4 a hexadecimal
 //          digit A..F, 5 a function key
-//   value  the digit 0..9; + - x / = 1..4; = C . +/- root = 1..5;
-//          A..F = 10..15; F1..F7 = 1..7
+//   value  the digit 0..9; + - x / = 1..4; = C . +/- root % = 1..6;
+//          A..F = 10..15; F1..F6 = 1..6
 //
 // The matrix (key number = 4 x column + row):
 //
 //            col 0   1   2   3   4    5    6   7
-//   row 0        7   8   9   /   C   root  A   B
-//   row 1        4   5   6   x  +/-   F1   C   D
-//   row 2        1   2   3   -   F2   F3   E   F
-//   row 3        0   .   =   +   F4   F5   F6  F7
+//   row 0        7   8   9   /   C    A    B   C
+//   row 1        4   5   6   x  +/-   D    E   F
+//   row 2        1   2   3   -  root  F1   F2  F3
+//   row 3        0   .   =   +   %    F4   F5  F6
 //
 // One column at a time is driven low (col_n; the others are high, or let go
 // if the pins are made open-drain with col_n as the enable), and a key that
@@ -142,10 +142,10 @@ module pmod_keyboard #(
       5'd2:  kv = 8'h11;      5'd6:  kv = 8'h12;    5'd10: kv = 8'h13;    5'd14: kv = 8'h22;   // 1 2 3 -
       5'd3:  kv = 8'h10;      5'd7:  kv = 8'h33;    5'd11: kv = 8'h31;    5'd15: kv = 8'h21;   // 0 . = +
       // column 4             column 5              column 6              column 7
-      5'd16: kv = 8'h32;      5'd20: kv = 8'h35;    5'd24: kv = 8'h4A;    5'd28: kv = 8'h4B;   // C root A B
-      5'd17: kv = 8'h34;      5'd21: kv = 8'h51;    5'd25: kv = 8'h4C;    5'd29: kv = 8'h4D;   // +/- F1 C D
-      5'd18: kv = 8'h52;      5'd22: kv = 8'h53;    5'd26: kv = 8'h4E;    5'd30: kv = 8'h4F;   // F2 F3 E F
-      5'd19: kv = 8'h54;      5'd23: kv = 8'h55;    5'd27: kv = 8'h56;    5'd31: kv = 8'h57;   // F4 F5 F6 F7
+      5'd16: kv = 8'h32;      5'd20: kv = 8'h4A;    5'd24: kv = 8'h4B;    5'd28: kv = 8'h4C;   // C A B C
+      5'd17: kv = 8'h34;      5'd21: kv = 8'h4D;    5'd25: kv = 8'h4E;    5'd29: kv = 8'h4F;   // +/- D E F
+      5'd18: kv = 8'h35;      5'd22: kv = 8'h51;    5'd26: kv = 8'h52;    5'd30: kv = 8'h53;   // root F1 F2 F3
+      5'd19: kv = 8'h36;      5'd23: kv = 8'h54;    5'd27: kv = 8'h55;    5'd31: kv = 8'h56;   // % F4 F5 F6
     endcase
   end
   assign key_kind  = kv[7:4];

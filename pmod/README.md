@@ -63,7 +63,7 @@ keypad:
 | port | |
 |---|---|
 | `IN 2` | the kind of the key that is waiting: 0 none, 1 a digit, 2 an operator, 3 a command, 4 a hexadecimal digit A..F, 5 a function key |
-| `IN 3` | its value: the digit; `+ − × ÷` = 1..4; `= C . ± √` = 1..5; A..F = 10..15; F1..F7 = 1..7. Reading it takes the key |
+| `IN 3` | its value: the digit; `+ − × ÷` = 1..4; `= C . ± √ %` = 1..6; A..F = 10..15; F1..F6 = 1..6. Reading it takes the key |
 
     wait:   IN  2
             JZ  wait        ; no key yet
@@ -75,10 +75,10 @@ down pulls its row (with a pull-up) low:
 
 | | col 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
-| row 0 | 7 | 8 | 9 | ÷ | C | √ | A | B |
-| row 1 | 4 | 5 | 6 | × | ± | F1 | C | D |
-| row 2 | 1 | 2 | 3 | − | F2 | F3 | E | F |
-| row 3 | 0 | . | = | + | F4 | F5 | F6 | F7 |
+| row 0 | 7 | 8 | 9 | ÷ | C | A | B | C |
+| row 1 | 4 | 5 | 6 | × | ± | D | E | F |
+| row 2 | 1 | 2 | 3 | − | √ | F1 | F2 | F3 |
+| row 3 | 0 | . | = | + | % | F4 | F5 | F6 |
 
 The whole matrix is scanned every 8 ms; a key is down, or up, when two scans in a row say so.
 Keys are queued as they go down, eight of them, so none is lost while the program is busy; a
