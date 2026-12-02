@@ -86,6 +86,7 @@ module tt_fpga_top (
   pmod_io u_pmod (
       .clk(osc),
       .sck(sck), .mosi(mosi), .csn_a(csn_a), .csn_b(csn_b), .dout_b(dout_b),
+      .kb_col_n(), .kb_row_n(4'hF),               // no matrix here: the host presses the keys
       .hclk(pin_in[5]), .hdat_i(pin_in[4]), .hdat_o(hdat_o), .hdat_oe(hdat_oe)
   );
 endmodule

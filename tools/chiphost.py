@@ -48,3 +48,10 @@ def run_to_halt(rom, ui=0, xin=0, limit=1000000):
         w = h.present(m); m.step(w); h.took(w, pend, m)
         if not pend and m.pc == pc: return count, m, h
     raise RuntimeError("no halt in %d words" % limit)
+
+
+# The Pmod FPGA's keyboard (pmod/pmod_keyboard.v): a program that shows keys, and the matrix
+KEYS_ASM = "".join("k%d: IN 2\n JZ k%d\n OUT %d\n IN 3\n OUT %d\n" % (i, i, 2 + 2 * i, 3 + 2 * i) for i in range(3)) + \
+    "k3: IN 2\n JZ k3\n OUT 0\n IN 3\n OUT 1\n JMP k3\n"       # three keys to OUT 2..7, the rest to the pins
+KEYMAP = [0x17, 0x14, 0x11, 0x10, 0x18, 0x15, 0x12, 0x33, 0x19, 0x16, 0x13, 0x31, 0x24, 0x23, 0x22, 0x21,
+          0x32, 0x34, 0x52, 0x54, 0x35, 0x51, 0x53, 0x55, 0x4A, 0x4C, 0x4E, 0x56, 0x4B, 0x4D, 0x4F, 0x57]      # kind, value of key 4 x column + row

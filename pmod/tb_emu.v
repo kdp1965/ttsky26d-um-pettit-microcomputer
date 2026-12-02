@@ -9,7 +9,7 @@ module tb_emu;
   reg [31:4] pins = 0;
   wire dout;
   wire [31:4] out, oe, pu;
-  max7301_emu dut (.csn(csn), .sck(sck), .din(din), .dout(dout), .pin_in(pins), .pin_out(out), .pin_oe(oe), .pin_pu(pu));
+  max7301_emu dut (.csn(csn), .sck(sck), .din(din), .dout(dout), .pin_in(pins), .pin_out(out), .pin_oe(oe), .pin_pu(pu), .f_read(), .f_addr());
 
   integer checks = 0, fails = 0, i;
   reg [15:0] got;

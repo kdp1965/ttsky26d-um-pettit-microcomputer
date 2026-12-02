@@ -29,7 +29,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 from microcpu import Model, assemble  # noqa: E402
-from chiphost import ChipHost, run_to_halt  # noqa: E402
+from chiphost import ChipHost, run_to_halt, KEYS_ASM, KEYMAP  # noqa: E402
 
 TOP = "tt_um_pettit_microcomputer"
 SECTORS = [0x00000, 0x01000, 0x10000, 0x12000]          # the 4 KB flash sectors the tests use
@@ -64,9 +64,11 @@ def build_tests():
     tests.append(dict(kind="out", name="16-bit PC", img=img, want=0x69))
     # the input ports
     tests.append(dict(kind="ports", name="ports", img=image(assemble("loop: IN 0\n OUT 1\n IN 1\n OUT 0\n BR loop"))))
-    # the expanders (--pmod): IN 2..8 -> OUT 2..8, the pins through the link
-    loop = assemble("loop:" + "".join(" IN %d\n OUT %d\n" % (p, p) for p in range(2, 9)) + " BR loop\n")
+    # the expanders (--pmod): IN 4..8 -> OUT 4..8, the pins through the link
+    loop = assemble("loop:" + "".join(" IN %d\n OUT %d\n" % (p, p) for p in range(4, 9)) + " BR loop\n")
     tests.append(dict(kind="pmod", name="expanders", img=image(loop)))
+    # the keyboard (--pmod): the keys pressed through the link, shown by a program
+    tests.append(dict(kind="keys", name="keyboard", img=image(assemble(KEYS_ASM)), keymap=KEYMAP))
     # the timer
     tests.append(dict(kind="timer", name="timer", img=image(assemble("OUT 9\n loop: IN 11\n OUT 0\n IN 10\n OUT 1\n BR loop"))))
     # debug: single steps of call.asm
@@ -195,20 +197,46 @@ T_PMOD = r'''
 ok = load(%(img)r); bad = []
 def want(what, got, w):
     if got != w: bad.append('%%s %%08x, expected %%08x' %% (what, got, w))
-want('id', lread(15), 0x73010001)
+want('id', lread(15), 0x73010002)
 lwrite(2, 0xFFFFFFFF); want('pins of B', lread(2), 0xFFFFFFF0)
 lwrite(2, 0x12345678); want('pins of B', lread(2), 0x12345670)
 lwrite(2, 0)
 start(0); time.sleep_ms(20)                  # the memory and the expanders' set-up
 want('outputs of A', lread(1), 0xFFFFFFF0); want('outputs of B', lread(3), 0); want('pull-ups of B', lread(4), 0xFFFFFFF0)
-n = 0; x = 0x1234567
+n = 0; x = 0x12345
 for i in range(40):
-    v = (0xFFFFFFF, 0, 0x5A5A5A5, 0xA5A5A5A, 1, 1 << 27)[i] if i < 6 else x
-    x = (x * 1103515245 + 12345) & 0xFFFFFFF
-    lwrite(2, v << 4); time.sleep_ms(5)      # the loop is about 2000 clocks
+    v = (0xFFFFF, 0, 0x5A5A5, 0xA5A5A, 1, 1 << 19)[i] if i < 6 else x
+    x = (x * 1103515245 + 12345) & 0xFFFFF
+    lwrite(2, (v << 12) | 0xFF0); time.sleep_ms(5)      # the loop is about 1500 clocks; P4..P11 are the keyboard
     got = lread(0); n += 1
-    if got != v << 4 and len(bad) < 4: bad.append('pins of B %%07x -> pins of A %%07x' %% (v, got >> 4))
-check(%(name)r, ok and not bad, '; '.join(bad) if bad else 'the set-up, and %%d values IN 2..8 -> OUT 2..8 through the link' %% n)
+    if got != v << 12 and len(bad) < 4: bad.append('pins of B %%05x -> pins of A %%05x' %% (v, got >> 12))
+check(%(name)r, ok and not bad, '; '.join(bad) if bad else 'the set-up, and %%d values IN 4..8 -> OUT 4..8 through the link' %% n)
+'''
+
+T_KEYS = r'''
+ok = load(%(img)r); bad = []; KM = %(keymap)r
+def want(what, got, w):
+    if got != w and len(bad) < 4: bad.append('%%s %%x, expected %%x' %% (what, got, w))
+def press(k, ms=30):                         # a scan of the matrix is 8 ms, and it takes two
+    lwrite(6, 1 << k); time.sleep_ms(ms); lwrite(6, 0); time.sleep_ms(ms)
+def shown(k): return ((KM[k] & 15) << 4) | (KM[k] >> 4)
+# the design is in reset: the keys wait in the queue
+lwrite(6, 0); time.sleep_ms(30); lwrite(8, 0)
+want('the empty queue', lread(8), 0)
+order = [0, 13, 20, 24, 3, 31, 7, 17]
+for n, k in enumerate(order):
+    lwrite(6, 1 << k); time.sleep_ms(30); want('keys down', lread(7), 1 << k)
+    lwrite(6, 0); time.sleep_ms(30); want('keys down', lread(7), 0)
+    want('the queue', lread(8), ((n + 1) << 12) | 0x100 | KM[order[0]])
+press(5); want('the full queue with a key lost', lread(8), 0x18100 | KM[order[0]])
+start(0); time.sleep_ms(30)
+want('three keys on OUT 2..7', lread(0) & 0x0FFFFFF0, sum(shown(k) << (8 * i) for i, k in enumerate(order[:3])) << 4)
+want('the last key on the pins', uo(), shown(order[-1]))
+want('the queue after the program', lread(8), 0x10000)
+for k in range(32):                          # every key, taken as it comes
+    press(k); want('key %%d on the pins' %% k, uo(), shown(k))
+lwrite(8, 0)
+check(%(name)r, ok and not bad, '; '.join(bad) if bad else 'the queue (8 keys, one lost), and each of the 32 keys read by a program')
 '''
 
 T_TIMER = r'''
@@ -305,10 +333,10 @@ def main():
     script = head; debug = False
     for t in build_tests():
         if a.only and a.only not in t["name"]: continue
-        if t["kind"] == "pmod" and not a.pmod: continue
+        if t["kind"] in ("pmod", "keys") and not a.pmod: continue
         if t["kind"] in ("step", "final") and not debug: script += T_DEBUG; debug = True
         if t["kind"] == "final": t["wait"] = 100 + t["words"] * 110 * 1000 // a.freq
-        script += {"out": T_OUT, "ports": T_PORTS, "pmod": T_PMOD, "timer": T_TIMER, "step": T_STEP, "final": T_FINAL}[t["kind"]] % t
+        script += {"out": T_OUT, "ports": T_PORTS, "pmod": T_PMOD, "keys": T_KEYS, "timer": T_TIMER, "step": T_STEP, "final": T_FINAL}[t["kind"]] % t
     script += "\nprint('RESULT %d failures' % fails)\n"
     out = run_on_board(a.port, script)
     lines = [l for l in out.splitlines() if l.startswith(("ok ", "FAIL", "RESULT", "Traceback", "  File")) or "Error" in l]

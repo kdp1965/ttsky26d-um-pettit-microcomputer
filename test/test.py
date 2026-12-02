@@ -15,7 +15,7 @@ from cocotb.triggers import ClockCycles, ValueChange
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from microcpu import Model, assemble  # noqa: E402
-from chiphost import ChipHost  # noqa: E402
+from chiphost import ChipHost, KEYS_ASM, KEYMAP  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GL = os.environ.get("GATES") == "yes"
@@ -324,17 +324,17 @@ async def link_read(dut, reg):
 
 @cocotb.test()
 async def test_pmod(dut):
-    """pmod_io: IN 2..8 -> OUT 2..8 through its two expanders, the 56 pins read and written by the host's link."""
+    """pmod_io: IN 4..8 -> OUT 4..8 through its two expanders, the pins read and written by the host's link."""
     cocotb.start_soon(Clock(dut.clk, 100, unit="ns").start())
     dut.ena.value = 1
-    rom = pad(assemble("loop:" + "".join(" IN %d\n OUT %d\n" % (p, p) for p in range(2, 9)) + " BR loop\n"))
-    write_roms([rom])
+    rom = pad(assemble("loop:" + "".join(" IN %d\n OUT %d\n" % (p, p) for p in range(4, 9)) + " BR loop\n"))
+    write_roms([rom, pad(assemble(KEYS_ASM))])
     dut.rst_n.value = 0; dut.flash.sel.value = -1; dut.ui_in.value = 0; dut.exp_in.value = 0; dut.use_pmod.value = 1
     await ClockCycles(dut.clk, 1)
     dut.flash.sel.value = 0
     await ClockCycles(dut.clk, 3)
     checks = 0
-    assert await link_read(dut, 15) == 0x73010001; checks += 1
+    assert await link_read(dut, 15) == 0x73010002; checks += 1
     await link_write(dut, 2, 0xFFFFFFFF)         # bits 3..0 are not there
     assert await link_read(dut, 2) == 0xFFFFFFF0; checks += 1
     await link_write(dut, 2, 0)
@@ -345,11 +345,52 @@ async def test_pmod(dut):
     assert await link_read(dut, 3) == 0 and await link_read(dut, 4) == 0xFFFFFFF0, "B's ports are not all inputs with pull-ups"
     checks += 3
     rnd = random.Random(7)
-    for v in [0xFFFFFFF, 0, 0x5A5A5A5, 0xA5A5A5A, 1, 1 << 27] + [rnd.randrange(1 << 28) for _ in range(10)]:
-        await link_write(dut, 2, v << 4)
+    for v in [0xFFFFF, 0, 0x5A5A5, 0xA5A5A, 1, 1 << 19] + [rnd.randrange(1 << 20) for _ in range(10)]:
+        await link_write(dut, 2, (v << 12) | 0xFF0)                  # (P4..P11 are the keyboard: the 1s go nowhere)
         for _ in range(40): await ValueChange(dut.flash.words)       # more than twice round the loop
         got = await link_read(dut, 0)
-        assert got == v << 4, "pins of B %07x -> pins of A %07x" % (v, got >> 4)
+        assert got == v << 12, "pins of B %05x -> pins of A %05x" % (v, got >> 12)
         checks += 1
+
+    # ---- the keyboard: the host presses keys (register 6), the program shows them ----
+    async def press(k, hold=200):
+        await link_write(dut, 6, 1 << k); await ClockCycles(dut.clk, hold)       # (a scan is 64 clocks here)
+        await link_write(dut, 6, 0); await ClockCycles(dut.clk, hold)
+    dut.rst_n.value = 0; dut.flash.sel.value = 1
+    await link_write(dut, 8, 0)
+    assert await link_read(dut, 8) == 0, "the queue is not empty"
+    # a key down for less than two scans is not a key
+    dut.pmod.keys.value = 1 << 9; await ClockCycles(dut.clk, 40); dut.pmod.keys.value = 0; await ClockCycles(dut.clk, 300)
+    assert await link_read(dut, 8) == 0 and await link_read(dut, 7) == 0, "a glitch was taken for a key"; checks += 1
+    order = [0, 13, 20, 24, 3, 31, 7, 17]
+    for n, k in enumerate(order):
+        await link_write(dut, 6, 1 << k); await ClockCycles(dut.clk, 200)
+        assert await link_read(dut, 7) == 1 << k, "key %d is not down" % k
+        await link_write(dut, 6, 0); await ClockCycles(dut.clk, 200)
+        assert await link_read(dut, 7) == 0, "key %d is still down" % k
+        assert await link_read(dut, 8) == ((n + 1) << 12) | 0x100 | KEYMAP[order[0]], "the queue after %d keys" % (n + 1)
+        checks += 3
+    await press(5)                               # a ninth
+    assert await link_read(dut, 8) == 0x18100 | KEYMAP[order[0]], "a key too many: the queue is not full with one lost"; checks += 1
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 3000)
+    for _ in range(300): await ValueChange(dut.flash.words)
+    want = sum(((KEYMAP[k] >> 4) | ((KEYMAP[k] & 15) << 4)) << (8 * i) for i, k in enumerate(order[:3])) << 4
+    got = await link_read(dut, 0)
+    assert got & 0x0FFFFFF0 == want, "the first three keys on OUT 2..7: %08x, expected %08x" % (got, want); checks += 1
+    k = order[-1]
+    assert int(dut.uo_out.value) == ((KEYMAP[k] & 15) << 4) | (KEYMAP[k] >> 4), "the last key on the pins: %02x" % int(dut.uo_out.value)
+    assert await link_read(dut, 8) == 0x10000, "the queue is not empty after the program read it"; checks += 2
+    for k in range(32):                          # every key, the program taking them as they come
+        await press(k, 150)
+        for _ in range(12): await ValueChange(dut.flash.words)
+        assert int(dut.uo_out.value) == ((KEYMAP[k] & 15) << 4) | (KEYMAP[k] >> 4), "key %d on the pins: %02x" % (k, int(dut.uo_out.value))
+        checks += 1
+    # two keys in one column go down in the same scan: both are queued
+    dut.rst_n.value = 0
+    await link_write(dut, 8, 0)
+    await link_write(dut, 6, (1 << 4) | (1 << 6)); await ClockCycles(dut.clk, 200)
+    assert await link_read(dut, 8) >> 12 == 2 and await link_read(dut, 7) == (1 << 4) | (1 << 6), "two keys of a column"; checks += 1
+    await link_write(dut, 6, 0); await link_write(dut, 8, 0)
     dut.use_pmod.value = 0
     dut._log.info("%d checks, 0 failures (and %d of the expanders against the models in all the tests)" % (checks, int(dut.emu_checks.value)))

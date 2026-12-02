@@ -54,7 +54,9 @@ module max7301_emu #(
     input  wire [31:4] pin_in,    // the level on each pin
     output wire [31:4] pin_out,   // the output latches
     output wire [31:4] pin_oe,    // 1: the port drives its pin
-    output wire [31:4] pin_pu     // 1: the pull-up is on
+    output wire [31:4] pin_pu,    // 1: the pull-up is on
+    output wire        f_read,    // the frame, for whoever acts on a read: valid
+    output wire [ 6:0] f_addr     //   at the rising edge of CS
 );
   reg  [15:0] sr;                 // the frame as it comes in
   reg  [15:0] hold;               // what the next frame shifts out
@@ -109,6 +111,8 @@ module max7301_emu #(
 
   // ---- the frame is executed: the rising edge of CS -----------------------
   wire [6:0] a = sr[14:8];
+  assign f_read = sr[15];
+  assign f_addr = a;
   wire       a_conf = (a == 7'h04);
   wire       a_cfg = (a >= 7'h09) && (a <= 7'h0F);
   wire       a_one = (a[6:5] == 2'b01);       // 0x20..0x3F

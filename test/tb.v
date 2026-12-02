@@ -62,16 +62,16 @@ module tb ();
   wire emua_dout, emub_dout;
   wire [31:4] emua_out, emua_oe, emua_pu, emub_out, emub_oe, emub_pu;
   max7301_emu emua (.csn(expa_csn), .sck(flash_sck), .din(flash_mosi), .dout(emua_dout),
-                    .pin_in(28'd0), .pin_out(emua_out), .pin_oe(emua_oe), .pin_pu(emua_pu));
+                    .pin_in(28'd0), .pin_out(emua_out), .pin_oe(emua_oe), .pin_pu(emua_pu), .f_read(), .f_addr());
   max7301_emu emub (.csn(expb_csn), .sck(flash_sck), .din(flash_mosi), .dout(emub_dout),
-                    .pin_in(exp_in), .pin_out(emub_out), .pin_oe(emub_oe), .pin_pu(emub_pu));
+                    .pin_in(exp_in), .pin_out(emub_out), .pin_oe(emub_oe), .pin_pu(emub_pu), .f_read(), .f_addr());
   // and the two halves pmod_io uses: outputs only, inputs only (whose DOUT has only the data)
   wire emuaf_dout, emubf_dout;
   wire [31:4] emuaf_out, emuaf_oe, emuaf_pu, emubf_out, emubf_oe, emubf_pu;
   max7301_emu #(.MODE(1)) emuaf (.csn(expa_csn), .sck(flash_sck), .din(flash_mosi), .dout(emuaf_dout),
-                    .pin_in(28'd0), .pin_out(emuaf_out), .pin_oe(emuaf_oe), .pin_pu(emuaf_pu));
+                    .pin_in(28'd0), .pin_out(emuaf_out), .pin_oe(emuaf_oe), .pin_pu(emuaf_pu), .f_read(), .f_addr());
   max7301_emu #(.MODE(2)) emubf (.csn(expb_csn), .sck(flash_sck), .din(flash_mosi), .dout(emubf_dout),
-                    .pin_in(exp_in), .pin_out(emubf_out), .pin_oe(emubf_oe), .pin_pu(emubf_pu));
+                    .pin_in(exp_in), .pin_out(emubf_out), .pin_oe(emubf_oe), .pin_pu(emubf_pu), .f_read(), .f_addr());
   integer emu_bad, emu_checks;
   initial begin emu_bad = 0; emu_checks = 0; use_pmod = 1'b0; end
   always @(posedge flash_sck) begin
@@ -99,7 +99,7 @@ module tb ();
   wire pmod_hdat_o, pmod_hdat_oe;
   wire hdat_wire = pmod_hdat_oe ? pmod_hdat_o : hdat;
   initial begin hclk = 1'b1; hdat = 1'b1; end
-  pmod_io pmod (.clk(clk), .sck(flash_sck), .mosi(flash_mosi), .csn_a(expa_csn), .csn_b(expb_csn), .dout_b(pmod_dout),
+  pmod_io #(.SCAN_DIV(8)) pmod (.clk(clk), .kb_col_n(), .kb_row_n(4'hF), .sck(flash_sck), .mosi(flash_mosi), .csn_a(expa_csn), .csn_b(expb_csn), .dout_b(pmod_dout),
                 .hclk(hclk), .hdat_i(hdat_wire), .hdat_o(pmod_hdat_o), .hdat_oe(pmod_hdat_oe));
 
 endmodule

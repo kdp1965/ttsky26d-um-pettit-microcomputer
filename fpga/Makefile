@@ -6,7 +6,7 @@
 # (microcomputer_ram_ff.v, chosen by the FPGA define).
 NAME = tt_um_pettit_microcomputer
 SRC  = ../src/$(NAME).v ../src/microcpu_core.v microcomputer_ram_ff.v
-PMOD = ../pmod/pmod_io.v ../pmod/pmod_host_link.v ../pmod/max7301_emu.v
+PMOD = ../pmod/pmod_io.v ../pmod/pmod_host_link.v ../pmod/max7301_emu.v ../pmod/pmod_keyboard.v
 FREQ ?= 10
 PORT ?= auto
 B = build
