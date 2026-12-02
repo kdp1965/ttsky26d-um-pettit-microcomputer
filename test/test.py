@@ -362,7 +362,7 @@ async def test_pmod(dut):
     # a key down for less than two scans is not a key
     dut.pmod.keys.value = 1 << 9; await ClockCycles(dut.clk, 40); dut.pmod.keys.value = 0; await ClockCycles(dut.clk, 300)
     assert await link_read(dut, 8) == 0 and await link_read(dut, 7) == 0, "a glitch was taken for a key"; checks += 1
-    order = [0, 13, 20, 24, 3, 31, 7, 17]
+    order = [0, 13, 20, 24]                      # the queue holds four
     for n, k in enumerate(order):
         await link_write(dut, 6, 1 << k); await ClockCycles(dut.clk, 200)
         assert await link_read(dut, 7) == 1 << k, "key %d is not down" % k
@@ -370,8 +370,8 @@ async def test_pmod(dut):
         assert await link_read(dut, 7) == 0, "key %d is still down" % k
         assert await link_read(dut, 8) == ((n + 1) << 12) | 0x100 | KEYMAP[order[0]], "the queue after %d keys" % (n + 1)
         checks += 3
-    await press(5)                               # a ninth
-    assert await link_read(dut, 8) == 0x18100 | KEYMAP[order[0]], "a key too many: the queue is not full with one lost"; checks += 1
+    await press(5)                               # a fifth
+    assert await link_read(dut, 8) == 0x14100 | KEYMAP[order[0]], "a key too many: the queue is not full with one lost"; checks += 1
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 3000)
     for _ in range(300): await ValueChange(dut.flash.words)

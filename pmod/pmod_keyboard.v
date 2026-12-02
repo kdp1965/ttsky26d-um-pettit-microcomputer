@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // A keyboard for the MicroComputer: a matrix of 8 columns by 4 rows scanned
-// and debounced, the keys that go down queued (8 of them), and the key at the
+// and debounced, the keys that go down queued (4 of them), and the key at the
 // head of the queue shown as two nibbles, the way the MicroCPU's calculator
 // reads its keypad:
 //
@@ -91,28 +91,28 @@ module pmod_keyboard #(
   end
 
   // ---- the queue -------------------------------------------------------------
-  reg [4:0] mem  [0:7];
-  reg [2:0] wp, rp;
+  reg [4:0] mem  [0:3];
+  reg [1:0] wp, rp;
   reg [4:0] head;                 // the key shown
   reg       head_ok;              // head is the key at rp
   integer   i;
 
   initial begin
-    wp = 3'd0; rp = 3'd0; head = 5'd0; head_ok = 1'b0;
-    for (i = 0; i < 8; i = i + 1) mem[i] = 5'd0;
+    wp = 2'd0; rp = 2'd0; head = 5'd0; head_ok = 1'b0;
+    for (i = 0; i < 4; i = i + 1) mem[i] = 5'd0;
   end
 
-  wire full = count[3];
+  wire full = count[2];
   wire push = press && !full;
   wire pop = take && key_valid;
 
   always @(posedge clk) begin
     if (clear) begin
-      wp <= 3'd0; rp <= 3'd0; count <= 4'd0; overflow <= 1'b0; key_valid <= 1'b0; head_ok <= 1'b0;
+      wp <= 2'd0; rp <= 2'd0; count <= 4'd0; overflow <= 1'b0; key_valid <= 1'b0; head_ok <= 1'b0;
     end else begin
       if (push) begin
         mem[wp] <= k;
-        wp      <= wp + 3'd1;
+        wp      <= wp + 2'd1;
       end
       if (press && full)
         overflow <= 1'b1;
@@ -121,7 +121,7 @@ module pmod_keyboard #(
       if (pop) begin              // the head stays as it is while key_valid falls
         key_valid <= 1'b0;
         head_ok   <= 1'b0;
-        rp        <= rp + 3'd1;
+        rp        <= rp + 2'd1;
       end else if (!head_ok) begin
         if (count != 4'd0) begin
           head    <= mem[rp];

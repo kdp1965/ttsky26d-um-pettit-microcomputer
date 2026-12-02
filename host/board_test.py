@@ -223,12 +223,12 @@ def shown(k): return ((KM[k] & 15) << 4) | (KM[k] >> 4)
 # the design is in reset: the keys wait in the queue
 lwrite(6, 0); time.sleep_ms(30); lwrite(8, 0)
 want('the empty queue', lread(8), 0)
-order = [0, 13, 20, 24, 3, 31, 7, 17]
+order = [0, 13, 20, 24]                      # the queue holds four
 for n, k in enumerate(order):
     lwrite(6, 1 << k); time.sleep_ms(30); want('keys down', lread(7), 1 << k)
     lwrite(6, 0); time.sleep_ms(30); want('keys down', lread(7), 0)
     want('the queue', lread(8), ((n + 1) << 12) | 0x100 | KM[order[0]])
-press(5); want('the full queue with a key lost', lread(8), 0x18100 | KM[order[0]])
+press(5); want('the full queue with a key lost', lread(8), 0x14100 | KM[order[0]])
 start(0); time.sleep_ms(30)
 want('three keys on OUT 2..7', lread(0) & 0x0FFFFFF0, sum(shown(k) << (8 * i) for i, k in enumerate(order[:3])) << 4)
 want('the last key on the pins', uo(), shown(order[-1]))
@@ -236,7 +236,7 @@ want('the queue after the program', lread(8), 0x10000)
 for k in range(32):                          # every key, taken as it comes
     press(k); want('key %%d on the pins' %% k, uo(), shown(k))
 lwrite(8, 0)
-check(%(name)r, ok and not bad, '; '.join(bad) if bad else 'the queue (8 keys, one lost), and each of the 32 keys read by a program')
+check(%(name)r, ok and not bad, '; '.join(bad) if bad else 'the queue (4 keys, one lost), and each of the 32 keys read by a program')
 '''
 
 T_TIMER = r'''

@@ -12,7 +12,7 @@ Nothing here depends on the MicroComputer's sources: the only connections are th
 | `max7301_emu.v` | one MAX7301 (28 ports, P4..P31): the SPI protocol, the configuration, port configuration, single-port and 8-port registers; the ports as `pin_in`, `pin_out`, `pin_oe`, `pin_pu`. Clocked by SCLK and CS only, like the part. No transition detection. `MODE` 1 is the outputs-only half and 2 the inputs-only half, for a board whose directions are fixed. |
 | `pmod_host_link.v` | two wires from a host to sixteen 32-bit registers |
 | `pmod_io.v` | the two expanders (one outputs only, one inputs only) and the link, the 56 pins being the link's registers |
-| `pmod_keyboard.v` | a 4 by 8 key matrix scanned and debounced, with a queue of 8 keys |
+| `pmod_keyboard.v` | a 4 by 8 key matrix scanned and debounced, with a queue of 4 keys |
 | `tb_emu.v` | a bench for the expander's registers the MicroComputer does not use |
 
 ## The Pmod's signals
@@ -81,8 +81,8 @@ down pulls its row (with a pull-up) low:
 | row 3 | 0 | . | = | + | % | F4 | F5 | F6 |
 
 The whole matrix is scanned every 8 ms; a key is down, or up, when two scans in a row say so.
-Keys are queued as they go down, eight of them, so none is lost while the program is busy; a
-ninth is dropped. Every key is followed on its own, but without a diode per key three keys down
+Keys are queued as they go down, four of them, so none is lost while the program is busy; a
+fifth is dropped. Every key is followed on its own, but without a diode per key three keys down
 at the corners of a rectangle show a fourth.
 
 There is no matrix on the FPGA breakout: the host presses the keys through register 6.
